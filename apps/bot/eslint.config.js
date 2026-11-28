@@ -17,6 +17,8 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       'no-console': 'error',
+      // False positive for Mongoose schema definitions (plain objects are the documented API).
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
     },
   },
   {

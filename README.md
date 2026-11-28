@@ -8,12 +8,12 @@ All software for **Scotland Deaf Karting (SDK)**. **Drive • Communicate • Be
 SDK Platform/
 ├─ apps/
 │  ├─ bot/        SDK Guardian — Discord bot              ✅ in use
-│  ├─ api/        SDK API — the secure gate to the database   (planned)
+│  ├─ api/        SDK API — the secure gate to the database   🛠 stage 1
 │  ├─ hub/        SDK Hub — admin panel in the browser        (planned)
 │  ├─ website/    Public SDK website                          (planned)
 │  └─ km/         SDK Karting Manager — Windows race-day app  (planned)
 ├─ packages/
-│  └─ shared/     Code shared by the apps (models, rules)     (planned)
+│  └─ shared/     Code shared by the apps (config, permissions, database) ✅
 └─ docs/          Platform plan and decisions
 ```
 
@@ -36,11 +36,12 @@ SDK Platform/
 
 ## Commands (run in this folder)
 
-| Command                   | What it does                         |
-| ------------------------- | ------------------------------------ |
-| `npm install`             | Install everything for every app     |
-| `npm run dev:bot`         | Run SDK Guardian in development      |
-| `npm run deploy:commands` | Register the bot's slash commands    |
-| `npm run check`           | Type-check, lint and test every app  |
+| Command                   | What it does                           |
+| ------------------------- | -------------------------------------- |
+| `npm install`             | Install everything for every app       |
+| `npm run dev:bot`         | Run SDK Guardian in development        |
+| `npm run dev:api`         | Run SDK API in development (port 4000) |
+| `npm run deploy:commands` | Register the bot's slash commands      |
+| `npm run check`           | Type-check, lint and test every app    |
 
 Each app keeps its own `.env` inside its folder (e.g. `apps/bot/.env`). Never commit `.env` files.

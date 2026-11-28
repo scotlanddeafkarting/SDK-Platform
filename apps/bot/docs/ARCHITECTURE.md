@@ -27,18 +27,22 @@ cooldown → `command.execute()` → log. Any error goes to `errorHandler`:
 expected errors (`AppError`) show their message; unexpected errors show a
 reference code and are logged in full.
 
-## Permission levels (`src/core/permissions/levels.ts`)
+## Permission levels (`@sdk/shared/permissions`)
 
-| Level | Name      | Discord roles                               |
-| ----- | --------- | ------------------------------------------- |
-| 0     | Everyone  | —                                           |
-| 1     | Guest     | Guest (given after agreeing to the rules)   |
-| 2     | Member    | SDK Member, SDK Junior Member               |
-| 3     | Volunteer | Volunteer (moderators)                      |
-| 4     | Trustee   | Trustees, Chairperson, Secretary, Treasurer |
-| 5     | Admin     | Admins, SDK Founder, server owner           |
+Shared with SDK API, so the bot and SDK Hub always agree.
 
-Junior Members are Members with extra safeguards, checked with `isJuniorMember()`.
+| Level | Name      | Discord roles                                 |
+| ----- | --------- | --------------------------------------------- |
+| 0     | Everyone  | —                                             |
+| 1     | Guest     | Guest (given after agreeing to the rules)     |
+| 2     | Member    | SDK Member, SDK Junior Member                 |
+| 3     | Volunteer | Volunteer (moderators)                        |
+| 4     | Officer   | Secretary and other non-trustee officer roles |
+| 5     | Trustee   | Trustees, Chairperson, Treasurer              |
+| 6     | Admin     | Admins, SDK Founder, server owner             |
+
+The Secretary is a non-trustee officer (SDK Organisational Structure), so is not a
+Trustee. Junior Members are Members with extra safeguards (`isJunior`).
 
 ## Configuration
 

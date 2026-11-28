@@ -1,7 +1,7 @@
 {
   "name": "sdk-guardian",
-  "version": "0.2.0",
-  "description": "SDK Guardian — the official Discord bot for Scotland Deaf Karting (SDK).",
+  "version": "0.3.0",
+  "description": "SDK Guardian \u2014 the official Discord bot for Scotland Deaf Karting (SDK).",
   "private": true,
   "license": "UNLICENSED",
   "author": "Scotland Deaf Karting",
@@ -26,21 +26,22 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "dependencies": {
+    "@sdk/shared": "0.1.0",
     "discord.js": "14.27.0",
-    "mongoose": "9.11.3",
+    "mongoose": "9.13.1",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
-    "eslint": "10.13.0",
+    "eslint": "10.16.0",
     "mongodb-memory-server": "11.3.0",
     "pino-pretty": "13.2.0",
     "prettier": "3.9.10",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.0",
+    "typescript-eslint": "8.74.0",
     "vitest": "5.0.5"
   }
 }

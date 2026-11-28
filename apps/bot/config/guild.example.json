@@ -85,6 +85,15 @@
     "sdkMember": "",
     "sdkJuniorMember": "",
     "guest": "",
+    "offices": {
+      "fixturesEventsOfficer": "",
+      "safeguardingOfficer": "",
+      "mensTeamCaptain": "",
+      "womensTeamCaptain": "",
+      "mensTeamManager": "",
+      "womensTeamManager": "",
+      "socialMediaOfficer": ""
+    },
     "selfAssign": {
       "clubNews": "",
       "socialEvents": "",
