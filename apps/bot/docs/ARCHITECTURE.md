@@ -62,7 +62,7 @@ Trustee. Junior Members are Members with extra safeguards (`isJunior`).
 ## Buttons and forms
 
 Button and form handlers live in `src/modules/<module>/components/`. Each has a
-`prefix`; custom IDs look like `prefix:arg`, e.g. `welcome.role:clubNews`.
+`prefix`; custom IDs look like `prefix:arg`, e.g. `welcome.role:sdkNews`.
 IDs starting with `local:` are confirm buttons handled inside a command.
 
 ## Built so far

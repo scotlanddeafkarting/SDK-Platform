@@ -2,21 +2,42 @@
  * Message log helpers: which channels are logged, text formatting, and
  * working out who deleted a message. Pure functions where possible (tested).
  */
-import type { GuildConfig } from '../../config/guild.js';
+import { findChannel, type GuildConfig } from '../../config/guild.js';
 
 export const NOT_AVAILABLE = '*Text not available (sent before the bot started)*';
 
-/** Channels whose messages are never logged: private board/admin areas and the log channels. */
+/** Log channels: never logged, wherever they sit. */
+const LOG_CHANNELS = [
+  'botAuditLogs',
+  'moderatorLogs',
+  'sdkRulesLog',
+  'membershipLogs',
+  'discordCommunityUpdatesLog',
+];
+
+/**
+ * Channels whose messages are never logged: every channel in a private
+ * category (guild.json "privateCategories") and the log channels.
+ */
 export function excludedChannelIds(config: GuildConfig): Set<string> {
-  const { boardOfTrustees, sdkAdmins, supportAndModeration } = config.channels;
   const ids = [
-    ...Object.values(boardOfTrustees),
-    ...Object.values(sdkAdmins),
-    supportAndModeration.moderatorLogs,
-    supportAndModeration.sdkRulesLog,
-    supportAndModeration.discordCommunityUpdatesLog,
+    ...config.privateCategories.flatMap((category) =>
+      Object.values(config.channels[category] ?? {}),
+    ),
+    ...LOG_CHANNELS.map((name) => findChannel(config, name)),
   ];
   return new Set(ids.filter((id) => id !== ''));
+}
+
+/** Report channels (text and video) are private: their messages are never copied to the log. */
+export const REPORT_CHANNEL_PREFIX = 'report-case-';
+
+export function isReportChannel(channel: object): boolean {
+  return (
+    'name' in channel &&
+    typeof channel.name === 'string' &&
+    (channel.name.startsWith(REPORT_CHANNEL_PREFIX) || channel.name.startsWith('Report Case #'))
+  );
 }
 
 /** True if a message in this channel (or a thread inside it) should be logged. */
@@ -97,4 +118,77 @@ export function describeDeleter(deleter: Deleter): string {
     case 'unknown':
       return 'Unknown';
   }
+}
+
+/* ── Purge transcripts ───────────────────────────────────────────── */
+
+/** /purge notes who ran it, so the bulk-delete log can name them (the bot does the delete). */
+const pendingPurges = new Map<string, { userId: string; at: number }>();
+
+export function notePurge(channelId: string, userId: string, now = Date.now()): void {
+  pendingPurges.set(channelId, { userId, at: now });
+}
+
+/** Who ran /purge in this channel in the last 30 seconds (used once). */
+export function takePurge(channelId: string, now = Date.now()): string | null {
+  const entry = pendingPurges.get(channelId);
+  pendingPurges.delete(channelId);
+  return entry !== undefined && now - entry.at <= 30_000 ? entry.userId : null;
+}
+
+export interface TranscriptMessage {
+  createdAt: Date;
+  authorId: string | null;
+  authorName: string | null;
+  content: string | null;
+  attachments: string[];
+}
+
+function stamp(date: Date): string {
+  // e.g. 29 Nov 2026 01:25 (UK time)
+  return date.toLocaleString('en-GB', {
+    timeZone: 'Europe/London',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Plain-text record of every deleted message, oldest first. Pure function. */
+export function buildTranscript(
+  messages: readonly TranscriptMessage[],
+  header: {
+    channelName: string;
+    deletedBy: string;
+    at: Date;
+    /** Defaults: "deleted messages", "Deleted by", "Deleted at". */
+    title?: string;
+    byLabel?: string;
+    atLabel?: string;
+  },
+): string {
+  const lines = [
+    `SDK Guardian — ${header.title ?? 'deleted messages'}`,
+    `Channel: #${header.channelName}`,
+    `${header.byLabel ?? 'Deleted by'}: ${header.deletedBy}`,
+    `${header.atLabel ?? 'Deleted at'}: ${stamp(header.at)}`,
+    `Messages: ${messages.length}`,
+    '',
+  ];
+  const sorted = [...messages].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  for (const message of sorted) {
+    const who =
+      message.authorId === null
+        ? 'Unknown'
+        : `${message.authorName ?? 'Unknown'} (${message.authorId})`;
+    const text = message.content === null ? '[text not available]' : message.content || '[no text]';
+    lines.push(`[${stamp(message.createdAt)}] ${who}`);
+    lines.push(...text.split('\n').map((line) => `  ${line}`));
+    if (message.attachments.length > 0)
+      lines.push(`  Attachments: ${message.attachments.join(', ')}`);
+    lines.push('');
+  }
+  return lines.join('\n');
 }

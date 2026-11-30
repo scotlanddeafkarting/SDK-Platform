@@ -9,6 +9,7 @@ import {
   shouldLogChannel,
 } from '../../src/modules/logging/messageLog.js';
 import { makeGuildConfig } from '../helpers/fixtures.js';
+import { findChannel } from '../../src/config/guild.js';
 
 const NOW = 1_000_000;
 const entry = (
@@ -67,27 +68,22 @@ describe('channel exclusions', () => {
   const config = makeGuildConfig();
   const excluded = excludedChannelIds(config);
 
-  it('does not log Board, Admin or log channels', () => {
+  it('does not log private categories or log channels', () => {
+    expect(shouldLogChannel(excluded, findChannel(config, 'officerText'), null)).toBe(false);
+    expect(shouldLogChannel(excluded, findChannel(config, 'botAuditLogs'), null)).toBe(false);
     expect(
-      shouldLogChannel(excluded, config.channels.boardOfTrustees.trusteeDiscussion, null),
-    ).toBe(false);
-    expect(shouldLogChannel(excluded, config.channels.boardOfTrustees.botAuditLogs, null)).toBe(
-      false,
-    );
-    expect(shouldLogChannel(excluded, config.channels.sdkAdmins.adminChat, null)).toBe(false);
-    expect(
-      shouldLogChannel(excluded, config.channels.supportAndModeration.moderatorLogs, null),
+      shouldLogChannel(excluded, findChannel(config, 'discordCommunityUpdatesLog'), null),
     ).toBe(false);
   });
 
   it('does not log threads inside excluded channels', () => {
-    expect(shouldLogChannel(excluded, 'thread-id', config.channels.sdkAdmins.adminChat)).toBe(
+    expect(shouldLogChannel(excluded, 'thread-id', findChannel(config, 'constitutions'))).toBe(
       false,
     );
   });
 
   it('logs public channels', () => {
-    expect(shouldLogChannel(excluded, config.channels.publicCommunity.socialChat, null)).toBe(true);
+    expect(shouldLogChannel(excluded, findChannel(config, 'textChat'), null)).toBe(true);
   });
 });
 
@@ -116,5 +112,52 @@ describe('quoteText', () => {
 
   it('shortens very long text', () => {
     expect(quoteText('x'.repeat(5000)).length).toBeLessThan(1600);
+  });
+});
+
+describe('purge transcript', () => {
+  it('names who ran /purge, once, within 30 seconds', async () => {
+    const { notePurge, takePurge } = await import('../../src/modules/logging/messageLog.js');
+    notePurge('chan', 'mod', 1_000);
+    expect(takePurge('chan', 5_000)).toBe('mod');
+    expect(takePurge('chan', 5_000)).toBeNull();
+    notePurge('chan', 'mod', 1_000);
+    expect(takePurge('chan', 60_000)).toBeNull();
+  });
+
+  it('records every message, oldest first, with author, time and text', async () => {
+    const { buildTranscript } = await import('../../src/modules/logging/messageLog.js');
+    const text = buildTranscript(
+      [
+        {
+          createdAt: new Date('2026-11-29T01:20:00Z'),
+          authorId: '2',
+          authorName: 'Sam',
+          content: 'second',
+          attachments: ['photo.jpg'],
+        },
+        {
+          createdAt: new Date('2026-11-29T01:10:00Z'),
+          authorId: '1',
+          authorName: 'Jamie',
+          content: 'first\nline two',
+          attachments: [],
+        },
+        {
+          createdAt: new Date('2026-11-29T01:25:00Z'),
+          authorId: null,
+          authorName: null,
+          content: null,
+          attachments: [],
+        },
+      ],
+      { channelName: 'text-chat', deletedBy: 'Corran (9)', at: new Date('2026-11-29T01:26:00Z') },
+    );
+    expect(text).toContain('Channel: #text-chat');
+    expect(text).toContain('Messages: 3');
+    expect(text.indexOf('Jamie (1)')).toBeLessThan(text.indexOf('Sam (2)'));
+    expect(text).toContain('  line two');
+    expect(text).toContain('Attachments: photo.jpg');
+    expect(text).toContain('[text not available]');
   });
 });

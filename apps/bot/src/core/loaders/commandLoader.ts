@@ -59,7 +59,12 @@ async function importDefault(file: string): Promise<unknown> {
 }
 
 /** Called once for each command that loads (used for the startup list). */
-export type OnCommandLoaded = (info: { name: string; moduleName: string; file: string }) => void;
+export type OnCommandLoaded = (info: {
+  name: string;
+  label: string;
+  moduleName: string;
+  file: string;
+}) => void;
 
 export async function loadCommands(
   modulesDir: string,
@@ -77,7 +82,15 @@ export async function loadCommands(
         throw new CommandLoadError(`Two commands are named "/${command.data.name}" (${file}).`);
       }
       registry.set(command.data.name, command);
-      onLoaded?.({ name: command.data.name, moduleName, file: path.basename(file) });
+      onLoaded?.({
+        name: command.data.name,
+        label:
+          command.kind === 'message' || command.kind === 'user'
+            ? `Apps → ${command.data.name}`
+            : `/${command.data.name}`,
+        moduleName,
+        file: path.basename(file),
+      });
     }
   }
   return registry;

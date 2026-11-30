@@ -13,6 +13,10 @@ export const features = {
   moderation: true,
   /** Log deleted and edited messages to #bot-audit-logs. */
   messageLog: true,
+  /** Anti-spam, suspicious links, raid alerts (Phase 2B). */
+  automod: true,
+  /** Private reports from members: /report and Apps → Report message / Report user (Phase 2C). */
+  reports: true,
 } as const satisfies Record<string, boolean>;
 
 export type FeatureName = keyof typeof features;

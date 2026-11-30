@@ -14,9 +14,7 @@ import { AppError } from '../../../core/errors/AppError.js';
 import { PermissionLevel } from '../../../core/permissions/levels.js';
 import { defineCommand } from '../../../core/types/Command.js';
 import { customId, LOCAL_PREFIX } from '../../../core/types/Component.js';
-import { postModLog } from '../notify.js';
-import { reasonOption } from '../options.js';
-import { createCase } from '../services/caseService.js';
+import { notePurge } from '../../logging/messageLog.js';
 
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -32,17 +30,11 @@ export default defineCommand({
         .setRequired(true)
         .setMinValue(1)
         .setMaxValue(100),
-    )
-    .addStringOption(reasonOption)
-    .addUserOption((opt) =>
-      opt.setName('user').setDescription('Only delete messages from this person'),
     ),
   permission: PermissionLevel.Volunteer,
   cooldownSeconds: 10,
-  async execute(interaction, ctx) {
+  async execute(interaction) {
     const amount = interaction.options.getInteger('amount', true);
-    const reason = interaction.options.getString('reason', true);
-    const user = interaction.options.getUser('user');
     const channel = interaction.channel;
     if (channel === null || !('bulkDelete' in channel)) {
       throw new AppError('Messages cannot be purged in this type of channel.');
@@ -56,9 +48,7 @@ export default defineCommand({
         embeds: [
           createEmbed('warning', {
             title: `Delete ${amount} messages?`,
-            description: user
-              ? `Only messages from ${user.toString()}.`
-              : 'Messages from everyone in this channel.',
+            description: 'Messages from everyone in this channel.',
           }),
         ],
         components: [
@@ -105,29 +95,19 @@ export default defineCommand({
     const fetched = await channel.messages.fetch({ limit: 100 });
     const cutoff = Date.now() - FOURTEEN_DAYS_MS;
     const toDelete: Message[] = [...fetched.values()]
-      .filter(
-        (m) =>
-          (user === null || m.author.id === user.id) && m.createdTimestamp > cutoff && !m.pinned,
-      )
+      .filter((m) => m.createdTimestamp > cutoff && !m.pinned)
       .slice(0, amount);
 
+    // The message log records every deleted message and names who ran /purge.
+    notePurge(channel.id, interaction.user.id);
     const deleted = toDelete.length === 0 ? 0 : (await channel.bulkDelete(toDelete, true)).size;
 
-    const doc = await createCase({
-      type: 'purge',
-      targetId: user?.id ?? null,
-      moderatorId: interaction.user.id,
-      reason,
-      messageCount: deleted,
-      channelId: channel.id,
-    });
-    await postModLog(ctx, doc);
     await interaction.editReply({
       embeds: [
         createEmbed('success', {
-          title: `Case #${doc.caseNumber} — ${deleted} message(s) deleted`,
+          title: `${deleted} message(s) deleted`,
           description:
-            'Pinned messages and messages older than 14 days are not deleted (Discord limit).',
+            'Every deleted message is recorded in #bot-audit-logs. Pinned messages and messages older than 14 days are not deleted (Discord limit).',
         }),
       ],
       components: [],

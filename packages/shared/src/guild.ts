@@ -3,7 +3,7 @@
  *
  * All Discord channel, role and emoji IDs live in `config/guild.json`.
  * Code never contains raw IDs — it always uses names such as
- * `guild.channels.welcomeAndStartHere.sdkRules`.
+ * `findChannel(guild, 'sdkRules')`.
  */
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
@@ -20,80 +20,14 @@ const customEmoji = z.union([
   z.literal(''),
 ]);
 
-const channelsSchema = z.object({
-  welcomeAndStartHere: z.object({
-    welcome: optionalId,
-    sdkRules: optionalId,
-    chooseYourRoles: optionalId,
-  }),
-  sdkInformation: z.object({
-    sdkAnnouncement: optionalId,
-    aboutSdk: optionalId,
-    membershipInformation: optionalId,
-    howToJoin: optionalId,
-    eventCalendar: optionalId,
-    faq: optionalId,
-    partnersAndSponsors: optionalId,
-  }),
-  publicCommunity: z.object({
-    socialChat: optionalId,
-    photosAndVideos: optionalId,
-    kartingDiscussion: optionalId,
-    questionAndAdvice: optionalId,
-    suggestions: optionalId,
-    offTopic: optionalId,
-  }),
-  sdkMembership: z.object({
-    memberAnnouncements: optionalId,
-    membersLounge: optionalId,
-    raceRegistration: optionalId,
-    practiceSessions: optionalId,
-    raceResults: optionalId,
-    lapTimeLeaderboard: optionalId,
-    championshipStandings: optionalId,
-    travelAndEvents: optionalId,
-  }),
-  raceDayControl: z.object({
-    raceDayBriefing: optionalId,
-    driverCheckIn: optionalId,
-    heatAssignments: optionalId,
-    liveRaceUpdates: optionalId,
-    raceDayFeedback: optionalId,
-  }),
-  boardOfTrustees: z.object({
-    boardAnnouncements: optionalId,
-    trusteeDiscussion: optionalId,
-    meetingAgendas: optionalId,
-    meetingMinutes: optionalId,
-    financeAndBudgets: optionalId,
-    membershipAdministrator: optionalId,
-    trusteeDecisions: optionalId,
-    botAuditLogs: optionalId,
-  }),
-  videoAndSigningRooms: z.object({
-    bslCommunityLounge: optionalId,
-    membersVideoLounge: optionalId,
-    practiceDiscussion: optionalId,
-    privateMeeting: optionalId,
-  }),
-  stageAndLiveEvents: z.object({
-    sdkAnnouncementsStage: optionalId,
-    agmAndGeneralMeeting: optionalId,
-  }),
-  supportAndModeration: z.object({
-    helpAndSupport: optionalId,
-    reportAnIssue: optionalId,
-    moderatorLogs: optionalId,
-    botCommands: optionalId,
-    discordCommunityUpdatesLog: optionalId,
-    sdkRulesLog: optionalId,
-  }),
-  sdkAdmins: z.object({
-    adminChat: optionalId,
-    constitutions: optionalId,
-    adminBslLounge: optionalId,
-  }),
-});
+/**
+ * Channels are grouped by category, using any names you like:
+ *   { "welcomeAndSdkServer": { "welcome": "123…" }, … }
+ * The bot finds a channel by its name (e.g. "sdkRules") in any category,
+ * so you can rename or move categories without changing code.
+ * Channel names must be unique across all categories.
+ */
+const channelsSchema = z.record(z.string(), z.record(z.string(), optionalId));
 
 const rolesSchema = z.object({
   // Club roles are required: permission checks depend on them.
@@ -121,42 +55,58 @@ const rolesSchema = z.object({
     .prefault({}),
   // Opt-in notification roles (#choose-your-roles).
   selfAssign: z.object({
-    clubNews: optionalId,
-    socialEvents: optionalId,
-    practiceAlerts: optionalId,
-    eventAlerts: optionalId,
+    sdkNews: optionalId,
+    agmMeetings: optionalId,
+    practiceSessions: optionalId,
   }),
 });
 
 type Channels = z.infer<typeof channelsSchema>;
 
-/** A channel reference such as "sdkInformation.sdkAnnouncement". */
-export type ChannelPath = {
-  [C in keyof Channels]: `${C & string}.${keyof Channels[C] & string}`;
-}[keyof Channels];
-
-const channelPath = z.custom<ChannelPath>(
-  (value) => typeof value === 'string' && /^\w+\.\w+$/.test(value),
-  'must look like "category.channel"',
-);
+/** A channel reference such as "sdkInformation.announcement". */
+const channelPath = z.string().regex(/^\w+\.\w+$/, 'must look like "category.channel"');
 
 export const guildConfigSchema = z
   .object({
     guildId: id,
     channels: channelsSchema,
+    /** Categories whose messages are never copied to the message log (e.g. "sdkOfficers"). */
+    privateCategories: z.array(z.string()).default([]),
     roles: rolesSchema,
     emojis: z.record(z.string(), customEmoji).default({}),
     notifications: z
       .object({
-        clubNews: channelPath,
-        socialEvents: channelPath,
-        practiceAlerts: channelPath,
-        eventAlerts: channelPath,
+        sdkNews: channelPath,
+        agmMeetings: channelPath,
+        practiceSessions: channelPath,
       })
       .partial()
       .default({}),
   })
   .superRefine((config, ctx) => {
+    // Channel names must be unique so name lookup is unambiguous.
+    const seen = new Map<string, string>();
+    for (const [category, group] of Object.entries(config.channels)) {
+      for (const name of Object.keys(group)) {
+        const first = seen.get(name);
+        if (first !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['channels', category, name],
+            message: `channel name "${name}" is also used in "${first}"; names must be unique`,
+          });
+        } else seen.set(name, category);
+      }
+    }
+    for (const [index, category] of config.privateCategories.entries()) {
+      if (!(category in config.channels)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['privateCategories', index],
+          message: `"${category}" is not a category in "channels"`,
+        });
+      }
+    }
     // Every notification must point at a channel that exists in "channels".
     for (const [key, target] of Object.entries(config.notifications)) {
       if (target === undefined) continue;
@@ -189,6 +139,18 @@ export function resolveChannelPath(channels: Channels, target: string): string |
   if (category === undefined || channel === undefined) return undefined;
   const group = (channels as Record<string, Record<string, string> | undefined>)[category];
   return group?.[channel];
+}
+
+/**
+ * Find a channel ID by its name, in any category. Returns '' when the
+ * channel is not in guild.json or not filled in, so callers can skip safely.
+ */
+export function findChannel(config: Pick<GuildConfig, 'channels'>, name: string): string {
+  for (const group of Object.values(config.channels)) {
+    const value = group[name];
+    if (value !== undefined) return value;
+  }
+  return '';
 }
 
 /** Validate already-parsed JSON. Pure function so it is easy to test. */

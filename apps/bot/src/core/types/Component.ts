@@ -15,7 +15,7 @@ export type ComponentInteraction =
 /**
  * A handler for buttons/forms whose custom ID starts with `prefix`.
  *
- * Custom IDs look like `prefix:arg1:arg2`, for example `welcome.role:clubNews`.
+ * Custom IDs look like `prefix:arg1:arg2`, for example `welcome.role:sdkNews`.
  * IDs starting with `local:` are handled inside a command (e.g. confirm buttons)
  * and are ignored by the router.
  */

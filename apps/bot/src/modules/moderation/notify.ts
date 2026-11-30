@@ -7,6 +7,7 @@ import type { BotContext } from '../../core/types/BotContext.js';
 import { getSendableChannel } from '../../core/utils/channels.js';
 import { formatDuration } from '../../core/utils/duration.js';
 import type { CaseType, ModCaseDoc } from './models/ModCase.js';
+import { findChannel } from '../../config/guild.js';
 
 const TYPE_STYLE: Record<CaseType, { label: string; emoji: string; colour: number }> = {
   warn: { label: 'Warning', emoji: '⚠️', colour: COLOURS.warning },
@@ -66,7 +67,7 @@ export async function postModLog(
 ): Promise<void> {
   const channel = await getSendableChannel(
     ctx.client,
-    ctx.guild.channels.supportAndModeration.moderatorLogs,
+    findChannel(ctx.guild, 'moderatorLogs'),
     ctx.logger,
     'moderator log',
   );

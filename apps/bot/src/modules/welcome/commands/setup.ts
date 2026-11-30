@@ -4,18 +4,14 @@ import { AppError } from '../../../core/errors/AppError.js';
 import { PermissionLevel } from '../../../core/permissions/levels.js';
 import { defineCommand } from '../../../core/types/Command.js';
 import { getSendableChannel } from '../../../core/utils/channels.js';
-import { buildRolesPanel, buildWelcomeMessage } from '../messages.js';
+import { buildWelcomeMessage } from '../messages.js';
+import { findChannel } from '../../../config/guild.js';
 
 export default defineCommand({
   data: new SlashCommandBuilder()
     .setName('setup')
     .setDescription('Post the bot panels (Admins only).')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addSubcommand((sub) =>
-      sub
-        .setName('roles-panel')
-        .setDescription('Post the notification roles panel in #choose-your-roles.'),
-    )
     .addSubcommand((sub) =>
       sub
         .setName('welcome-test')
@@ -26,15 +22,10 @@ export default defineCommand({
   async execute(interaction, ctx) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const sub = interaction.options.getSubcommand();
-    const channels = ctx.guild.channels.welcomeAndStartHere;
 
     const targets = {
-      'roles-panel': {
-        id: channels.chooseYourRoles,
-        build: () => Promise.resolve(buildRolesPanel()),
-      },
       'welcome-test': {
-        id: channels.welcome,
+        id: findChannel(ctx.guild, 'welcome'),
         build: () => Promise.resolve(buildWelcomeMessage(interaction.member, ctx.guild)),
       },
     } as const;

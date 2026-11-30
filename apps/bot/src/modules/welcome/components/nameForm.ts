@@ -8,6 +8,7 @@ import { CooldownManager } from '../../../core/utils/cooldowns.js';
 import { IDS } from '../messages.js';
 import { buildNickname } from '../nameRules.js';
 import { markNameSet } from '../services/onboardingService.js';
+import { findChannel } from '../../../config/guild.js';
 
 const nameCooldowns = new CooldownManager();
 const COOLDOWN_KEY = 'set-name';
@@ -42,7 +43,7 @@ export default defineComponent({
     nameCooldowns.record(member.id, COOLDOWN_KEY);
     ctx.logger.info({ userId: member.id }, 'Nickname set');
 
-    const rulesChannel = ctx.guild.channels.welcomeAndStartHere.sdkRules;
+    const rulesChannel = findChannel(ctx.guild, 'sdkRules');
     await interaction.reply({
       embeds: [
         createEmbed('success', {

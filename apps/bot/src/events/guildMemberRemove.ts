@@ -4,6 +4,7 @@ import { isFeatureEnabled } from '../config/features.js';
 import { defineEvent } from '../core/types/Event.js';
 import { getSendableChannel } from '../core/utils/channels.js';
 import { deleteOnboarding } from '../modules/welcome/services/onboardingService.js';
+import { findChannel } from '../config/guild.js';
 
 /**
  * Someone left the server (or was kicked or banned).
@@ -24,7 +25,7 @@ export default defineEvent({
 
     const logChannel = await getSendableChannel(
       ctx.client,
-      ctx.guild.channels.supportAndModeration.sdkRulesLog,
+      findChannel(ctx.guild, 'sdkRulesLog'),
       ctx.logger,
       'rules log',
     );

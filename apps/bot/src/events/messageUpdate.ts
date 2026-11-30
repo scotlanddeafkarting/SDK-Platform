@@ -2,7 +2,12 @@ import { EmbedBuilder, Events } from 'discord.js';
 import { COLOURS } from '../config/constants.js';
 import { isFeatureEnabled } from '../config/features.js';
 import { defineEvent } from '../core/types/Event.js';
-import { excludedChannelIds, quoteText, shouldLogChannel } from '../modules/logging/messageLog.js';
+import {
+  excludedChannelIds,
+  isReportChannel,
+  quoteText,
+  shouldLogChannel,
+} from '../modules/logging/messageLog.js';
 import { postAuditLog, styleLogEmbed } from '../modules/logging/postLog.js';
 
 /** A message was edited → log before and after in #bot-audit-logs. */
@@ -22,6 +27,11 @@ export default defineEvent({
     const channel = after.channel;
     const parentId = channel.isThread() ? channel.parentId : null;
     if (!shouldLogChannel(excludedChannelIds(ctx.guild), channel.id, parentId)) return;
+    if (
+      isReportChannel(channel) ||
+      (channel.isThread() && channel.parent !== null && isReportChannel(channel.parent))
+    )
+      return;
 
     const description = [
       `in <#${channel.id}>`,
@@ -41,7 +51,7 @@ export default defineEvent({
           .setDescription(description),
         { user: after.author, displayName: after.member?.displayName ?? after.author.username },
       ),
-      after.url,
+      { jumpUrl: after.url },
     );
   },
 });

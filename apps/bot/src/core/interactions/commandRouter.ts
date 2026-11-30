@@ -1,7 +1,13 @@
 /**
- * Runs a slash command safely: permission check → cooldown → execute → log.
+ * Runs a slash command or Apps (right-click) command safely:
+ * permission check → cooldown → execute → log.
  */
-import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
+import {
+  MessageFlags,
+  type ChatInputCommandInteraction,
+  type MessageContextMenuCommandInteraction,
+  type UserContextMenuCommandInteraction,
+} from 'discord.js';
 import { DEFAULT_COOLDOWN_SECONDS } from '../../config/constants.js';
 import { createEmbed } from '../embeds/embedFactory.js';
 import { CooldownError } from '../errors/AppError.js';
@@ -10,8 +16,13 @@ import { assertPermission, toMemberIdentity } from '../permissions/guard.js';
 import type { BotContext } from '../types/BotContext.js';
 import type { CooldownManager } from '../utils/cooldowns.js';
 
-export async function routeChatCommand(
-  interaction: ChatInputCommandInteraction,
+type AnyCommandInteraction =
+  | ChatInputCommandInteraction
+  | MessageContextMenuCommandInteraction
+  | UserContextMenuCommandInteraction;
+
+export async function routeCommand(
+  interaction: AnyCommandInteraction,
   ctx: BotContext,
   cooldowns: CooldownManager,
 ): Promise<void> {
@@ -61,7 +72,15 @@ export async function routeChatCommand(
     );
     if (wait > 0) throw new CooldownError(wait);
 
-    await command.execute(interaction, ctx);
+    if (interaction.isChatInputCommand() && command.kind !== 'message' && command.kind !== 'user') {
+      await command.execute(interaction, ctx);
+    } else if (interaction.isMessageContextMenuCommand() && command.kind === 'message') {
+      await command.execute(interaction, ctx);
+    } else if (interaction.isUserContextMenuCommand() && command.kind === 'user') {
+      await command.execute(interaction, ctx);
+    } else {
+      ctx.logger.warn(logFields, 'Command type does not match interaction type');
+    }
     ctx.logger.info(
       { ...logFields, ms: Math.round(performance.now() - started) },
       'Command completed',

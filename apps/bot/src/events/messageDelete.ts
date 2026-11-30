@@ -7,6 +7,7 @@ import {
   excludedChannelIds,
   pickDeleter,
   quoteText,
+  isReportChannel,
   shouldLogChannel,
   type DeleteAuditEntry,
 } from '../modules/logging/messageLog.js';
@@ -23,6 +24,11 @@ export default defineEvent({
     const channel = message.channel;
     const parentId = channel.isThread() ? channel.parentId : null;
     if (!shouldLogChannel(excludedChannelIds(ctx.guild), channel.id, parentId)) return;
+    if (
+      isReportChannel(channel) ||
+      (channel.isThread() && channel.parent !== null && isReportChannel(channel.parent))
+    )
+      return;
 
     // Who deleted it? (best guess — see pickDeleter)
     const authorId = message.author?.id ?? null;

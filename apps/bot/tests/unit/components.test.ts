@@ -7,9 +7,9 @@ import { makeGuildConfig } from '../helpers/fixtures.js';
 
 describe('custom IDs', () => {
   it('round-trips prefix and arguments', () => {
-    expect(parseCustomId(customId('welcome.role', 'clubNews'))).toEqual({
+    expect(parseCustomId(customId('welcome.role', 'sdkNews'))).toEqual({
       prefix: 'welcome.role',
-      args: ['clubNews'],
+      args: ['sdkNews'],
     });
   });
 
@@ -24,11 +24,8 @@ describe('notification roles', () => {
     expect(SELF_ASSIGN_ROLES.map((r) => r.key).sort()).toEqual(keys);
   });
 
-  it('make Practice and Event Alerts members-only', () => {
-    const membersOnly = SELF_ASSIGN_ROLES.filter((r) => r.minLevel === PermissionLevel.Member).map(
-      (r) => r.key,
-    );
-    expect(membersOnly.sort()).toEqual(['eventAlerts', 'practiceAlerts']);
+  it('are open to everyone who has agreed to the rules (Guest and above)', () => {
+    expect(SELF_ASSIGN_ROLES.every((r) => r.minLevel === PermissionLevel.Guest)).toBe(true);
   });
 });
 

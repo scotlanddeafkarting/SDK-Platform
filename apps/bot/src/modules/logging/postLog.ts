@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  type AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   type EmbedBuilder,
@@ -7,6 +8,7 @@ import {
 } from 'discord.js';
 import type { BotContext } from '../../core/types/BotContext.js';
 import { getSendableChannel } from '../../core/utils/channels.js';
+import { findChannel } from '../../config/guild.js';
 
 /** Header (member name + picture) and footer (SDK logo) shared by every log entry. */
 export function styleLogEmbed(
@@ -24,15 +26,19 @@ export function styleLogEmbed(
     .setTimestamp();
 }
 
-/** Post to #bot-audit-logs, optionally with a "Jump to message" button. Never pings anyone. */
+/**
+ * Post to #bot-audit-logs, optionally with a "Jump to message" button and/or
+ * attached files (e.g. a purge transcript). Never pings anyone.
+ */
 export async function postAuditLog(
   ctx: BotContext,
   embed: EmbedBuilder,
-  jumpUrl?: string,
+  options: { jumpUrl?: string; files?: AttachmentBuilder[] } = {},
 ): Promise<void> {
+  const { jumpUrl, files = [] } = options;
   const channel = await getSendableChannel(
     ctx.client,
-    ctx.guild.channels.boardOfTrustees.botAuditLogs,
+    findChannel(ctx.guild, 'botAuditLogs'),
     ctx.logger,
     'bot audit log',
   );
@@ -48,5 +54,5 @@ export async function postAuditLog(
               .setURL(jumpUrl),
           ),
         ];
-  await channel?.send({ embeds: [embed], components, allowedMentions: { parse: [] } });
+  await channel?.send({ embeds: [embed], components, files, allowedMentions: { parse: [] } });
 }

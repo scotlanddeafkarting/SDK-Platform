@@ -14,7 +14,7 @@ import {
   type MessageCreateOptions,
 } from 'discord.js';
 import { BOT_NAME, CLUB_NAME, COLOURS, HOME_CIRCUIT, SLOGAN } from '../../config/constants.js';
-import type { GuildConfig } from '../../config/guild.js';
+import { findChannel, type GuildConfig } from '../../config/guild.js';
 import { brandingAttachments } from '../../core/embeds/embedFactory.js';
 import { customId } from '../../core/types/Component.js';
 import { channelUrl } from '../../core/utils/channels.js';
@@ -46,7 +46,8 @@ export function buildWelcomeMessage(
   member: GuildMember,
   config: GuildConfig,
 ): MessageCreateOptions {
-  const { sdkRules, chooseYourRoles } = config.channels.welcomeAndStartHere;
+  const sdkRules = findChannel(config, 'sdkRules');
+  const chooseYourRoles = findChannel(config, 'chooseYourRoles');
   const branding = brandingAttachments();
 
   const embed = new EmbedBuilder()
@@ -148,15 +149,15 @@ export function buildRulesMessage(config: GuildConfig, version: number): Message
   };
 }
 
-/** Panel posted once in #choose-your-roles. */
-export function buildRolesPanel(): MessageCreateOptions {
+/** Permanent panel in #choose-your-roles. */
+export function buildRolesPanel(config: GuildConfig): MessageCreateOptions {
   const embed = new EmbedBuilder()
     .setColor(COLOURS.brand)
     .setTitle('🎯 Choose your notifications')
     .setDescription(
       'Press a button to turn a notification **on**. Press it again to turn it **off**.\n\n' +
         SELF_ASSIGN_ROLES.map(
-          (role) => `${role.emoji} **${role.label}** — ${role.description}`,
+          (role) => `${role.emoji} **${role.label}** — ${fillChannels(role.description, config)}`,
         ).join('\n') +
         '\n\nThese roles only control notifications. They do not give membership.',
     )

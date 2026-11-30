@@ -40,7 +40,7 @@ describe('getPermissionLevel', () => {
   });
 
   it('ignores self-assign notification roles', () => {
-    expect(getPermissionLevel(member([roles.selfAssign.clubNews]), roles)).toBe(
+    expect(getPermissionLevel(member([roles.selfAssign.sdkNews]), roles)).toBe(
       PermissionLevel.Everyone,
     );
   });

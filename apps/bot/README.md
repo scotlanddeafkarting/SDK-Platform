@@ -35,19 +35,19 @@ Full Windows instructions: [docs/SETUP.md](docs/SETUP.md)
 
 ## Commands
 
-| Command                               | Who        | Purpose                                         |
-| ------------------------------------- | ---------- | ----------------------------------------------- |
-| `/ping`                               | Everyone   | Check the bot and database are working          |
-| `/about`                              | Everyone   | Bot and club information                        |
-| `/nickname`                           | Everyone   | Change your server name (first name + surname)  |
-| `/warn add` · `list` · `remove`       | Volunteer+ | Warnings                                        |
-| `/timeout add` · `remove`             | Volunteer+ | Timeouts (Volunteers up to 7 days)              |
-| `/purge`                              | Volunteer+ | Delete recent messages (confirm above 20)       |
-| `/case`, `/history`                   | Volunteer+ | View moderation records                         |
-| `/kick`, `/ban add` · `remove`        | Trustee+   | Kick, ban and unban                             |
-| `/setup roles-panel` · `welcome-test` | Admin      | Post the bot's panels (rules post themselves)   |
-| `/rules new-version` · `status`       | Admin      | Rules versions                                  |
-| `/config check`                       | Admin      | Check every channel and role ID in `guild.json` |
+| Command                         | Who        | Purpose                                                      |
+| ------------------------------- | ---------- | ------------------------------------------------------------ |
+| `/ping`                         | Everyone   | Check the bot and database are working                       |
+| `/about`                        | Everyone   | Bot and club information                                     |
+| `/nickname`                     | Everyone   | Change your server name (first name + surname)               |
+| `/warn add` · `list` · `remove` | Volunteer+ | Warnings                                                     |
+| `/timeout add` · `remove`       | Volunteer+ | Timeouts (Volunteers up to 7 days)                           |
+| `/purge`                        | Volunteer+ | Delete recent messages (confirm above 20)                    |
+| `/case`, `/history`             | Volunteer+ | View moderation records                                      |
+| `/kick`, `/ban add` · `remove`  | Trustee+   | Kick, ban and unban                                          |
+| `/setup welcome-test`           | Admin      | Test welcome message (rules and roles cards post themselves) |
+| `/rules new-version` · `status` | Admin      | Rules versions                                               |
+| `/config check`                 | Admin      | Check every channel and role ID in `guild.json`              |
 
 Settings the Board may change (timeout limits, warning expiry, record retention) are in
 `src/config/settings.ts`.

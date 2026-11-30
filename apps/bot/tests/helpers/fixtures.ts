@@ -16,6 +16,7 @@ export function makeGuildConfig(): GuildConfig {
   const fill = (value: unknown): unknown => {
     if (typeof value === 'string') return value === '' ? fakeId(counter++) : value;
     if (Array.isArray(value)) return value.map(fill);
+    if (Array.isArray(value)) return value;
     if (typeof value === 'object' && value !== null) {
       return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));
     }

@@ -4,6 +4,7 @@ import { settings } from '../config/settings.js';
 import { defineEvent } from '../core/types/Event.js';
 import { getSendableChannel } from '../core/utils/channels.js';
 import { buildWelcomeMessage } from '../modules/welcome/messages.js';
+import { findChannel } from '../config/guild.js';
 
 /** Someone joined the server → post the welcome message. */
 export default defineEvent({
@@ -14,7 +15,7 @@ export default defineEvent({
 
     const channel = await getSendableChannel(
       ctx.client,
-      ctx.guild.channels.welcomeAndStartHere.welcome,
+      findChannel(ctx.guild, 'welcome'),
       ctx.logger,
       'welcome',
     );

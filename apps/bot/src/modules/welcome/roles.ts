@@ -17,32 +17,25 @@ export interface SelfAssignRole {
 
 export const SELF_ASSIGN_ROLES: readonly SelfAssignRole[] = [
   {
-    key: 'clubNews',
-    label: 'Club News',
+    key: 'sdkNews',
+    label: 'SDK News',
     emoji: '📢',
-    description: 'General SDK news in #sdk-announcement',
+    description: 'Club news and updates in {channel:announcement}',
     minLevel: PermissionLevel.Guest,
   },
   {
-    key: 'socialEvents',
-    label: 'Social Events',
-    emoji: '🎉',
-    description: 'Social meet-ups in #sdk-announcement',
+    key: 'agmMeetings',
+    label: 'AGM / General Meeting',
+    emoji: '🗳️',
+    description: 'AGM and General Meeting dates, agendas and reminders in {channel:announcement}',
     minLevel: PermissionLevel.Guest,
   },
   {
-    key: 'practiceAlerts',
-    label: 'Practice Alerts',
+    key: 'practiceSessions',
+    label: 'Practice Sessions',
     emoji: '⏱️',
-    description: 'Practice sessions in #member-announcements (members only)',
-    minLevel: PermissionLevel.Member,
-  },
-  {
-    key: 'eventAlerts',
-    label: 'Event Alerts',
-    emoji: '🏁',
-    description: 'Events and registration in #member-announcements (members only)',
-    minLevel: PermissionLevel.Member,
+    description: 'Practice session dates, to see who is up for it (members and non-members)',
+    minLevel: PermissionLevel.Guest,
   },
 ];
 

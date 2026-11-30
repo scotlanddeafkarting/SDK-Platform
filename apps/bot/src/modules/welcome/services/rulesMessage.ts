@@ -5,6 +5,7 @@ import {
 } from '../../../core/utils/permanentMessage.js';
 import { buildRulesMessage } from '../messages.js';
 import { getCurrentRulesVersion } from './onboardingService.js';
+import { findChannel } from '../../../config/guild.js';
 
 export const RULES_MESSAGE_KEY = 'rules';
 
@@ -15,7 +16,7 @@ export async function ensureRulesMessage(ctx: BotContext): Promise<PermanentResu
     ctx.client,
     ctx.logger,
     RULES_MESSAGE_KEY,
-    ctx.guild.channels.welcomeAndStartHere.sdkRules,
+    findChannel(ctx.guild, 'sdkRules'),
     buildRulesMessage(ctx.guild, version),
   );
 }

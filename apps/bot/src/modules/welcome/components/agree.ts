@@ -12,6 +12,7 @@ import {
   hasSetName,
   recordAcceptance,
 } from '../services/onboardingService.js';
+import { findChannel } from '../../../config/guild.js';
 
 /** "I have read and agree" → give Guest (if not already a member) and log it. */
 export default defineComponent({
@@ -75,7 +76,7 @@ export default defineComponent({
     // Log to #sdk-rules-log
     const logChannel = await getSendableChannel(
       ctx.client,
-      ctx.guild.channels.supportAndModeration.sdkRulesLog,
+      findChannel(ctx.guild, 'sdkRulesLog'),
       ctx.logger,
       'rules log',
     );
@@ -100,8 +101,8 @@ export default defineComponent({
       allowedMentions: { parse: [] },
     });
 
-    const { chooseYourRoles } = ctx.guild.channels.welcomeAndStartHere;
-    const { howToJoin } = ctx.guild.channels.sdkInformation;
+    const chooseYourRoles = findChannel(ctx.guild, 'chooseYourRoles');
+    const howToJoin = findChannel(ctx.guild, 'howToJoin');
     const next: string[] = [];
     if (chooseYourRoles !== '') next.push(`• Pick your notifications in <#${chooseYourRoles}>`);
     if (howToJoin !== '') next.push(`• Want to become a member? See <#${howToJoin}>`);

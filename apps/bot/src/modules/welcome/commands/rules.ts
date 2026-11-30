@@ -10,6 +10,7 @@ import {
   publishRulesVersion,
 } from '../services/onboardingService.js';
 import { ensureRulesMessage } from '../services/rulesMessage.js';
+import { findChannel } from '../../../config/guild.js';
 
 export default defineCommand({
   data: new SlashCommandBuilder()
@@ -61,13 +62,13 @@ export default defineCommand({
 
     await ensureRulesMessage(ctx);
 
-    const { sdkRules } = ctx.guild.channels.welcomeAndStartHere;
+    const sdkRules = findChannel(ctx.guild, 'sdkRules');
     const rulesChannel = await getSendableChannel(ctx.client, sdkRules, ctx.logger, 'rules notice');
     await rulesChannel?.send({ embeds: [notice] });
 
     const logChannel = await getSendableChannel(
       ctx.client,
-      ctx.guild.channels.supportAndModeration.sdkRulesLog,
+      findChannel(ctx.guild, 'sdkRulesLog'),
       ctx.logger,
       'rules log',
     );

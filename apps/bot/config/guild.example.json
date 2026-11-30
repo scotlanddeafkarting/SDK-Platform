@@ -1,79 +1,54 @@
 {
   "guildId": "",
   "channels": {
-    "welcomeAndStartHere": {
+    "welcomeAndSdkServer": {
       "welcome": "",
       "sdkRules": "",
       "chooseYourRoles": ""
     },
     "sdkInformation": {
-      "sdkAnnouncement": "",
-      "aboutSdk": "",
-      "membershipInformation": "",
-      "howToJoin": "",
+      "announcement": "",
+      "posters": "",
       "eventCalendar": "",
-      "faq": "",
-      "partnersAndSponsors": ""
-    },
-    "publicCommunity": {
-      "socialChat": "",
-      "photosAndVideos": "",
-      "kartingDiscussion": "",
       "questionAndAdvice": "",
-      "suggestions": "",
-      "offTopic": ""
+      "announcementsLive": "",
+      "agmMeetingAndGeneralMeeting": ""
     },
-    "sdkMembership": {
-      "memberAnnouncements": "",
-      "membersLounge": "",
-      "raceRegistration": "",
-      "practiceSessions": "",
-      "raceResults": "",
-      "lapTimeLeaderboard": "",
-      "championshipStandings": "",
-      "travelAndEvents": ""
+    "sdkSocialChat": {
+      "textChat": "",
+      "videoChat": ""
+    },
+    "sdkMembership2027": {
+      "men": "",
+      "female": "",
+      "junior14to17": ""
     },
     "raceDayControl": {
-      "raceDayBriefing": "",
-      "driverCheckIn": "",
-      "heatAssignments": "",
-      "liveRaceUpdates": "",
-      "raceDayFeedback": ""
-    },
-    "boardOfTrustees": {
-      "boardAnnouncements": "",
-      "trusteeDiscussion": "",
-      "meetingAgendas": "",
-      "meetingMinutes": "",
-      "financeAndBudgets": "",
-      "membershipAdministrator": "",
-      "trusteeDecisions": "",
-      "botAuditLogs": ""
-    },
-    "videoAndSigningRooms": {
-      "bslCommunityLounge": "",
-      "membersVideoLounge": "",
-      "practiceDiscussion": "",
-      "privateMeeting": ""
-    },
-    "stageAndLiveEvents": {
-      "sdkAnnouncementsStage": "",
-      "agmAndGeneralMeeting": ""
+      "leagueChampionship": "",
+      "8DriversChampionship": "",
+      "4DriversChampionship": "",
+      "2DriversChampionship": "",
+      "fastestLaptime": ""
     },
     "supportAndModeration": {
       "helpAndSupport": "",
       "reportAnIssue": "",
-      "moderatorLogs": "",
       "botCommands": "",
-      "discordCommunityUpdatesLog": "",
-      "sdkRulesLog": ""
+      "discordCommunityUpdatesLog": ""
     },
-    "sdkAdmins": {
-      "adminChat": "",
+    "sdkOfficers": {
+      "officersAnnouncements": "",
+      "officerText": "",
       "constitutions": "",
-      "adminBslLounge": ""
+      "membershipLogs": "",
+      "moderatorLogs": "",
+      "botAuditLogs": "",
+      "sdkRulesLog": "",
+      "officersVideoChat": "",
+      "practiceDiscussion": ""
     }
   },
+  "privateCategories": ["sdkOfficers"],
   "roles": {
     "sdkFounder": "",
     "admins": "",
@@ -95,17 +70,15 @@
       "socialMediaOfficer": ""
     },
     "selfAssign": {
-      "clubNews": "",
-      "socialEvents": "",
-      "practiceAlerts": "",
-      "eventAlerts": ""
+      "sdkNews": "",
+      "agmMeetings": "",
+      "practiceSessions": ""
     }
   },
   "emojis": {},
   "notifications": {
-    "clubNews": "sdkInformation.sdkAnnouncement",
-    "socialEvents": "sdkInformation.sdkAnnouncement",
-    "practiceAlerts": "sdkMembership.memberAnnouncements",
-    "eventAlerts": "sdkMembership.memberAnnouncements"
+    "sdkNews": "sdkInformation.announcement",
+    "agmMeetings": "sdkInformation.announcement",
+    "practiceSessions": "sdkInformation.announcement"
   }
 }

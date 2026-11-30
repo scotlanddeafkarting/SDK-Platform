@@ -18,6 +18,7 @@ function makeRoles(): GuildConfig['roles'] {
   let n = 1;
   const fill = (value: unknown): unknown => {
     if (typeof value === 'string') return value === '' ? id(n++) : value;
+    if (Array.isArray(value)) return value;
     if (typeof value === 'object' && value !== null) {
       return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));
     }

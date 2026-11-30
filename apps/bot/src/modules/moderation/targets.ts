@@ -10,17 +10,21 @@ export function assertCanModerate(
   interaction: ChatInputCommandInteraction<'cached'>,
   target: GuildMember,
 ): void {
-  const actor = interaction.member;
-  const me = interaction.guild.members.me;
+  assertMemberCanModerate(interaction.member, target);
+}
+
+/** Same check, for any interaction (buttons, forms, Apps commands). */
+export function assertMemberCanModerate(actor: GuildMember, target: GuildMember): void {
+  const me = actor.guild.members.me;
   const problem = hierarchyProblem(
     {
       id: actor.id,
-      isOwner: interaction.guild.ownerId === actor.id,
+      isOwner: actor.guild.ownerId === actor.id,
       highestRolePosition: actor.roles.highest.position,
     },
     {
       id: target.id,
-      isOwner: interaction.guild.ownerId === target.id,
+      isOwner: actor.guild.ownerId === target.id,
       isBot: target.user.bot,
       highestRolePosition: target.roles.highest.position,
     },
