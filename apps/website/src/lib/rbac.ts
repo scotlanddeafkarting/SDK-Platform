@@ -68,8 +68,8 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     key: 'chairperson',
     name: 'Chairperson',
     category: 'governance',
-    description: 'Chairs the Board of Trustees.',
-    permissions: ['portal.access', 'staff.access', 'members.read', 'members.approve', 'governance.read', 'governance.vote', 'meetings.manage', 'finance.read', 'announcements.manage', 'documents.manage', 'audit.read', 'platform.read'],
+    description: 'Chairs the Board of Trustees. Also Deputy Safeguarding Lead.',
+    permissions: ['portal.access', 'staff.access', 'members.read', 'members.approve', 'safeguarding.read', 'safeguarding.manage', 'governance.read', 'governance.vote', 'meetings.manage', 'finance.read', 'announcements.manage', 'documents.manage', 'audit.read', 'platform.read'],
   },
   {
     key: 'trustee',
@@ -105,13 +105,6 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     category: 'officer',
     description: 'Safeguarding lead, including junior members.',
     permissions: ['portal.access', 'staff.access', 'members.read', 'safeguarding.read', 'safeguarding.manage', 'moderation.manage'],
-  },
-  {
-    key: 'deputy_safeguarding_lead',
-    name: 'Deputy Safeguarding Lead',
-    category: 'officer',
-    description: 'Deputises for the Designated Safeguarding Lead (currently the Chairperson).',
-    permissions: ['portal.access', 'staff.access', 'members.read', 'safeguarding.read', 'safeguarding.manage'],
   },
   {
     key: 'team_captain',

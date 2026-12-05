@@ -18,6 +18,7 @@ export function ensureDefaultRoles(): Promise<void> {
         })),
       );
       await applyRoleMigrations();
+      await applySafeguardingMigration();
     })().catch((err: unknown) => {
       g.sdkRolesSeeded = undefined;
       throw err;
@@ -43,6 +44,15 @@ async function applyRoleMigrations(): Promise<void> {
   await Role.updateOne({ key: 'platform_admin' }, { $pull: { permissions: { $in: ['finance.read', 'finance.manage', 'finance.events.read'] } } });
   await SeedMarker.create({ _id: id, at: new Date() });
   await audit({ actorAccountId: 'system', action: 'role.migration', targetId: id, reason: 'Finance permissions: Fixture & Event Officer +finance.events.read; Platform Administrator finance access removed' });
+}
+
+/** Chairperson is the Deputy Safeguarding Lead (agreed 5 Dec 2026). */
+async function applySafeguardingMigration(): Promise<void> {
+  const id = 'rbac-safeguarding-v1';
+  if (await SeedMarker.exists({ _id: id })) return;
+  await Role.updateOne({ key: 'chairperson' }, { $addToSet: { permissions: { $each: ['safeguarding.read', 'safeguarding.manage'] } } });
+  await SeedMarker.create({ _id: id, at: new Date() });
+  await audit({ actorAccountId: 'system', action: 'role.migration', targetId: id, reason: 'Chairperson = Deputy Safeguarding Lead: +safeguarding.read, +safeguarding.manage' });
 }
 
 export async function permissionsForRoles(roleKeys: string[]): Promise<Set<Permission>> {
