@@ -22,7 +22,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['eslint.config.js', 'ecosystem.config.cjs'],
+    files: ['eslint.config.js', 'ecosystem.config.cjs', 'check-permissions.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },
   {
@@ -31,5 +31,11 @@ export default tseslint.config(
       sourceType: 'commonjs',
       globals: { module: 'writable', __dirname: 'readonly' },
     },
+  },
+  {
+    // One-off helper script run by hand with Node: allow console output and Node globals.
+    files: ['check-permissions.mjs'],
+    languageOptions: { globals: { process: 'readonly', console: 'readonly', fetch: 'readonly' } },
+    rules: { 'no-console': 'off' },
   },
 );
