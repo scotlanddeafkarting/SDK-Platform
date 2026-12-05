@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { z } from 'zod';
 import { connectDb } from '@/lib/db';
 import { ENQUIRY_TOPICS, Enquiry, type EnquiryTopic } from '@/lib/enquiries';
+import { sendContactAlert } from '@/lib/contact-alerts';
 
 export interface ContactState { ok: boolean; message: string; errors?: Record<string, string> }
 
@@ -41,6 +42,7 @@ export async function sendEnquiry(_prev: ContactState, formData: FormData): Prom
     await connectDb();
     const { website: _ignored, ...data } = parsed.data;
     await Enquiry.create({ ...data, topic: data.topic as EnquiryTopic });
+    await sendContactAlert(data.topic as EnquiryTopic);
     return { ok: true, message: 'Thank you. Your message has been sent to SDK. We will reply in writing.' };
   } catch (err) {
     console.error('[contact] could not save enquiry:', err);
