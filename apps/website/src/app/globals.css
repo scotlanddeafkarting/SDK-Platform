@@ -69,6 +69,17 @@ body { @apply bg-white text-ink antialiased; font-family: var(--font-sans); }
   background: linear-gradient(135deg, #0b1b32, #061020);
 }
 .sdk-public .bg-mist, .sdk-dashboard .bg-mist { background-color: #09182b; }
+/* Tinted panels on the dark theme (staff notes, staff messages, notices). */
+.sdk-dashboard .bg-blue-50 { background-color: #0c2747; }
+.sdk-dashboard .bg-amber-50 { background-color: #2a2108; }
+.sdk-dashboard .bg-emerald-50 { background-color: #0a2a1d; }
+.sdk-dashboard .bg-red-50 { background-color: #2c0f12; }
+.sdk-dashboard .ring-blue-200 { --tw-ring-color: #2f6db3; }
+.sdk-dashboard .ring-amber-200 { --tw-ring-color: #8a6a1c; }
+.sdk-dashboard .ring-emerald-200 { --tw-ring-color: #1f7a52; }
+.sdk-dashboard .text-red-700 { color: #ff8d8d; }
+.sdk-dashboard .text-emerald-700, .sdk-dashboard .text-emerald-800 { color: #6ee7b0; }
+.sdk-dashboard .text-amber-700, .sdk-dashboard .text-amber-900 { color: #fcd34d; }
 .sdk-public .text-ink, .sdk-dashboard .text-ink { color: #fff; }
 .sdk-public .text-slate-700, .sdk-dashboard .text-slate-700 { color: #dae4f1; }
 .sdk-public .text-slate-600, .sdk-dashboard .text-slate-600 { color: #c0cede; }

@@ -10,6 +10,7 @@ import {
   caseName,
   logButtons,
   parseReportFormArgs,
+  reportWebUrl,
   REPORT_IDS,
   statusText,
 } from '../reportForm.js';
@@ -130,7 +131,12 @@ export default defineComponent({
 
     const logMessage = await logChannel.send({
       embeds: [embed],
-      components: logButtons('open', caseNumber, messageUrl),
+      components: logButtons(
+        'open',
+        caseNumber,
+        messageUrl,
+        reportWebUrl(ctx.env.WEBSITE_URL, caseNumber),
+      ),
       allowedMentions: { parse: [] },
     });
     await saveReportCase({

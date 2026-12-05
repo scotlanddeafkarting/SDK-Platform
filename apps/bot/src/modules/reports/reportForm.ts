@@ -117,10 +117,17 @@ export function statusText(
 }
 
 /** Buttons on the report in #moderator-logs. */
+/** Website page for a case, e.g. https://sdk.example/staff/reports/3 (https only — Discord link buttons). */
+export function reportWebUrl(websiteUrl: string | undefined, caseNumber: number): string | null {
+  if (websiteUrl === undefined || !websiteUrl.startsWith('https://')) return null;
+  return `${websiteUrl.replace(/\/$/, '')}/staff/reports/${caseNumber}`;
+}
+
 export function logButtons(
   status: ReportCaseStatus,
   caseNumber: number,
   messageUrl: string | null,
+  webUrl: string | null = null,
 ): ActionRowBuilder<ButtonBuilder>[] {
   const row = new ActionRowBuilder<ButtonBuilder>();
   if (status === 'open') {
@@ -139,6 +146,17 @@ export function logButtons(
   if (messageUrl !== null) {
     row.addComponents(
       new ButtonBuilder().setURL(messageUrl).setLabel('Go to message').setStyle(ButtonStyle.Link),
+    );
+  }
+  if (webUrl !== null) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setURL(webUrl)
+        .setLabel(
+          status === 'resolved' || status === 'closed' ? 'View transcript' : 'Open in staff portal',
+        )
+        .setEmoji('📄')
+        .setStyle(ButtonStyle.Link),
     );
   }
   return row.components.length > 0 ? [row] : [];

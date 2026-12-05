@@ -35,6 +35,7 @@ import {
   buildReportPanel,
   caseName,
   logButtons,
+  reportWebUrl,
   statusText,
   ticketButtons,
   ticketChannelName,
@@ -188,14 +189,17 @@ async function updateLogMessage(
       ),
     );
     // Keep the "Go to message" link if there was one.
+    const webUrl = reportWebUrl(ctx.env.WEBSITE_URL, report.caseNumber);
     const link = message.components
       .flatMap((row) => (row.type === ComponentType.ActionRow ? row.components : []))
       .map((c) => (c.type === ComponentType.Button ? c.url : null))
-      .find((url): url is string => typeof url === 'string');
+      .find(
+        (url): url is string => typeof url === 'string' && url.startsWith('https://discord.com/'),
+      );
 
     return await message.edit({
       embeds: [embed],
-      components: logButtons(report.status, report.caseNumber, link ?? null),
+      components: logButtons(report.status, report.caseNumber, link ?? null, webUrl),
       ...(files.length > 0 ? { files } : {}),
     });
   } catch (error) {

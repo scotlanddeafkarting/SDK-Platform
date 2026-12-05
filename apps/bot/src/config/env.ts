@@ -21,6 +21,8 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   GUILD_CONFIG_PATH: z.string().min(1).default('config/guild.json'),
+  /** SDK website address, for "View transcript" buttons (https only). Optional. */
+  WEBSITE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

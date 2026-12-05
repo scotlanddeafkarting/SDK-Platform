@@ -24,16 +24,23 @@ export default async function ReportCasePage({ params }: { params: Promise<{ cas
   const report = await getReportCase(caseNumber);
   if (!report) notFound();
   await connectDb();
+  const lines = report.transcript ?? [];
+  const mentioned = lines.flatMap((l) => [...l.text.matchAll(/<@!?(\d{15,25})>/g)].map((m) => m[1] ?? ''));
   const [notes, jobs, names] = await Promise.all([
     ReportNote.find({ caseNumber }).sort({ createdAt: 1 }).lean(),
     recentJobs(caseNumber),
-    namesFor([report.reporterId, report.reportedId, report.handlerId]),
+    namesFor([report.reporterId, report.reportedId, report.handlerId, ...lines.map((l) => l.authorId), ...mentioned]),
   ]);
+  // Discord formatting → readable text: mentions become names, ** bold markers removed.
+  const readable = (t: string) => t
+    .replace(/<@!?(\d{15,25})>/g, (_, id: string) => `@${names.get(id) ?? 'member'}`)
+    .replace(/<@&\d{15,25}>/g, '@Safeguarding Officer')
+    .replace(/<#\d{15,25}>/g, '#report channel')
+    .replace(/\*\*(.+?)\*\*/g, '$1');
   const who = (id: string | null) => (id ? names.get(id) ?? <span className="font-mono text-xs">{id}</span> : '—');
   await audit({ actorAccountId: user.accountId, actorDiscordId: user.discordId, action: 'report.case_viewed', targetId: `report-${caseNumber}` });
 
   const isOpen = report.status === 'open' || report.status === 'taken';
-  const lines = report.transcript ?? [];
 
   return (
     <>
@@ -48,12 +55,12 @@ export default async function ReportCasePage({ params }: { params: Promise<{ cas
             {lines.length === 0 ? <p className="text-slate-500">No messages copied yet. (Reports opened before 5 Dec 2026 have no copy.)</p> : (
               <ol className="max-h-[60vh] space-y-3 overflow-y-auto pr-1" aria-label="Conversation">
                 {lines.map((l, i) => (
-                  <li key={i} className={`rounded-lg p-3 text-sm ring-1 ${l.staff ? 'bg-blue-50 ring-blue-200' : 'bg-white ring-slate-200'}`}>
+                  <li key={i} className={`rounded-lg border-l-4 p-3 text-sm ring-1 ${l.staff ? 'border-l-sky-400 bg-blue-50 ring-blue-200' : 'border-l-slate-400 bg-mist ring-slate-200'}`}>
                     <p className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-semibold">{l.authorName}{l.staff && <span className="ml-1.5 rounded bg-saltire px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Staff</span>}</span>
+                      <span className="font-semibold text-ink">{names.get(l.authorId) ?? l.authorName}{l.staff && <span className="ml-1.5 rounded bg-saltire px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Staff</span>}</span>
                       <span className="text-xs text-slate-500">{fmt(l.at)}</span>
                     </p>
-                    {l.text && <p className="mt-1 whitespace-pre-wrap text-slate-700">{l.text}</p>}
+                    {l.text && <p className="mt-1 whitespace-pre-wrap text-slate-700">{readable(l.text)}</p>}
                     {l.attachments?.length > 0 && <p className="mt-1 text-xs text-slate-500">📎 {l.attachments.join(', ')} (open in Discord)</p>}
                   </li>
                 ))}
