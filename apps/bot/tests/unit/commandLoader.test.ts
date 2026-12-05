@@ -38,6 +38,7 @@ describe('command loader', () => {
       'mod.cardHistory',
       'mod.deleteWarn',
       'report.form',
+      'report.panel',
       'report.status',
       'report.ticket',
       'welcome.agree',
