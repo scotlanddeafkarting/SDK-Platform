@@ -45,7 +45,7 @@ export default async function ReportCasePage({ params }: { params: Promise<{ cas
   return (
     <>
       <AutoRefresh seconds={8} />
-      <Link href="/staff/reports" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-saltire hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All reports</Link>
+      <Link href="/staff/reports" className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-mist focus:outline-none focus:ring-2 focus:ring-sky-400"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to all reports</Link>
       <PageTitle title={`Report Case #${caseNumber}`} intro={report.kind ? KIND_LABEL[report.kind] : 'Member reported'} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

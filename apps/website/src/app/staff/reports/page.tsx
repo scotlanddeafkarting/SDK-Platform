@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Lock, RotateCcw } from 'lucide-react';
+import { Eye, Lock, RotateCcw } from 'lucide-react';
 import { Card, DataTable, PageTitle, StatusBadge } from '@/components/dashboard';
 import { audit } from '@/lib/audit';
 import { requirePermission } from '@/lib/auth/session';
@@ -41,11 +41,14 @@ export default async function DiscordReportsPage({ searchParams }: { searchParam
       {error ? <Card title="Reports unavailable"><p className="text-slate-600">Could not read Guardian’s database.</p></Card> : (
         <Card title={`${visible.length} report${visible.length === 1 ? '' : 's'}`}>
           {visible.length === 0 ? <p className="text-slate-500">No reports here.</p> : (
-            <DataTable caption="Discord report cases" headers={['Case', 'Type', 'Status', 'Reported by', 'About', 'Handler', 'Opened']} rows={visible.map((c) => [
+            <DataTable caption="Discord report cases" headers={['Case', 'Type', 'Status', 'Reported by', 'About', 'Handler', 'Opened', '']} rows={visible.map((c) => [
               <Link key="l" href={`/staff/reports/${c.caseNumber}`} className="font-semibold text-saltire hover:underline">#{c.caseNumber}</Link>,
               c.kind ? KIND_LABEL[c.kind] : 'Member reported',
               <StatusBadge key="s" status={STATUS_LABEL[c.status]} />,
               who(c.reporterId), c.subject || who(c.reportedId), who(c.handlerId), fmt(c.createdAt),
+              <Link key="v" href={`/staff/reports/${c.caseNumber}`} aria-label={`View Report Case #${c.caseNumber}`} className="inline-flex items-center gap-1.5 rounded-md bg-saltire px-3 py-1.5 text-xs font-semibold text-white hover:bg-saltire-dark focus:outline-none focus:ring-2 focus:ring-sky-400">
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
+              </Link>,
             ])} />
           )}
         </Card>
