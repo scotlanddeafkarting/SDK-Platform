@@ -107,6 +107,13 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     permissions: ['portal.access', 'staff.access', 'members.read', 'safeguarding.read', 'safeguarding.manage', 'moderation.manage'],
   },
   {
+    key: 'deputy_safeguarding_lead',
+    name: 'Deputy Safeguarding Lead',
+    category: 'officer',
+    description: 'Deputises for the Designated Safeguarding Lead (currently the Chairperson).',
+    permissions: ['portal.access', 'staff.access', 'members.read', 'safeguarding.read', 'safeguarding.manage'],
+  },
+  {
     key: 'team_captain',
     name: 'Team Captain',
     category: 'racing',
@@ -144,6 +151,7 @@ export const STAFF_SECTIONS = [
   { slug: 'staff', label: 'Staff Management', permission: 'staff.manage', icon: 'UserCog' },
   { slug: 'roles', label: 'Roles & Permissions', permission: 'permissions.manage', icon: 'KeyRound' },
   { slug: 'enquiries', label: 'Contact Enquiries', permission: 'members.read', icon: 'Mail' },
+  { slug: 'safeguarding', label: 'Safeguarding Reports', permission: 'safeguarding.read', icon: 'Shield' },
   { slug: 'management', label: 'Management Profiles', permission: 'website.manage', icon: 'Contact' },
   { slug: 'board', label: 'Board of Trustees', permission: 'governance.read', icon: 'Landmark' },
   { slug: 'meetings', label: 'Meetings & Minutes', permission: 'meetings.manage', icon: 'NotebookPen' },

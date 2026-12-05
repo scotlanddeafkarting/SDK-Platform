@@ -7,7 +7,7 @@ export const ENQUIRY_TOPICS = [
   { key: 'treasurer', label: 'Fees and payments (Treasurer)', to: 'Treasurer' },
   { key: 'secretary', label: 'General club business (Secretary)', to: 'Secretary' },
   { key: 'events', label: 'Events and race days', to: 'Fixture & Event Officer' },
-  { key: 'safeguarding', label: 'Safeguarding concern', to: 'Safeguarding Officer' },
+  { key: 'safeguarding', label: 'Safeguarding concern', to: 'Safeguarding Lead' },
   { key: 'other', label: 'Something else', to: 'Secretary' },
 ] as const;
 export type EnquiryTopic = (typeof ENQUIRY_TOPICS)[number]['key'];

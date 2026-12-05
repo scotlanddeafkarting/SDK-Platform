@@ -77,3 +77,33 @@ export async function sendContactAlert(topic: EnquiryTopic): Promise<{ webhookKe
     return null;
   }
 }
+
+/** Safeguarding report alert → safeguarding channel only (falls back to Chairperson = Deputy). No details. */
+export async function sendSafeguardingAlert(reference: string): Promise<{ webhookKey: string; messageId: string } | null> {
+  const hook = webhookFor('safeguarding');
+  if (!hook) return null;
+  const portal = `${(process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/staff/safeguarding`;
+  try {
+    const res = await fetch(`${hook.url}?wait=true`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'SDK Website',
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: '🛡️ Safeguarding — new report received',
+          description: `Reference **${reference}**. Please check the staff portal as soon as possible.\n[Open Safeguarding Reports](${portal})`,
+          color: 0xdc2626,
+          timestamp: new Date().toISOString(),
+        }],
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) { console.error(`[safeguarding] Discord alert failed: HTTP ${res.status}`); return null; }
+    const body = (await res.json()) as { id?: string };
+    return body.id ? { webhookKey: hook.key, messageId: body.id } : null;
+  } catch (err) {
+    console.error('[safeguarding] Discord alert failed:', err instanceof Error ? err.message : 'unknown error');
+    return null;
+  }
+}

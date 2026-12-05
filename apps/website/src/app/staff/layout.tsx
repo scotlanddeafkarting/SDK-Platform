@@ -3,6 +3,7 @@ import { requirePermission } from '@/lib/auth/session';
 import { staffNav } from '@/lib/nav';
 import { connectDb } from '@/lib/db';
 import { Enquiry } from '@/lib/enquiries';
+import { SafeguardingReport } from '@/lib/safeguarding';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,13 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       const item = nav.find((n) => n.href === '/staff/enquiries');
       if (item && count > 0) Object.assign(item, { badge: count });
     } catch { /* badge is optional — never block the staff portal */ }
+  }
+  if (user.permissions.includes('safeguarding.read')) {
+    try {
+      const count = await SafeguardingReport.countDocuments({ status: 'new' });
+      const item = nav.find((n) => n.href === '/staff/safeguarding');
+      if (item && count > 0) Object.assign(item, { badge: count });
+    } catch { /* optional */ }
   }
   return <DashboardShell user={user} mode="staff" nav={nav}>{children}</DashboardShell>;
 }

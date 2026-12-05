@@ -9,6 +9,7 @@ export const LEGAL_LINKS = [
   { href: '/legal/cookies', label: 'Cookie Policy' },
   { href: '/legal/accessibility', label: 'Accessibility' },
   { href: '/legal/code-of-conduct', label: 'Code of Conduct' },
+  { href: '/safeguarding', label: 'Safeguarding' },
   { href: '/legal/copyright', label: 'Copyright Notice' },
 ];
 const QUICK_LINKS = [
@@ -23,7 +24,7 @@ const QUICK_LINKS = [
 ];
 // Existing platform links retained until official SDK profiles are confirmed.
 const SOCIAL = [
-  { href: 'https://discord.com', label: 'Discord', Icon: DiscordIcon },
+  { href: process.env.DISCORD_INVITE_URL || 'https://discord.com', label: 'Discord', Icon: DiscordIcon },
   { href: 'https://www.instagram.com', label: 'Instagram', Icon: InstagramIcon },
   { href: 'https://www.youtube.com', label: 'YouTube', Icon: YouTubeIcon },
   { href: 'https://www.facebook.com', label: 'Facebook', Icon: FacebookIcon },

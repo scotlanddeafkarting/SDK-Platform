@@ -50,9 +50,10 @@ const STATUS_TONE: Record<string, string> = {
 
 export function toneFor(status: string): keyof typeof STATUS_TONE {
   const s = status.toLowerCase();
-  if (/(active|paid|open|carried|approved|verified|held|connected|online)/.test(s)) return 'green';
+  // Negative words first: "not connected" must not match "connected".
+  if (/(expired|lapsed|suspend|reject|unpaid|inactive|not in|not connected|offline)/.test(s)) return 'red';
   if (/(await|review|pending|outstanding|submitted|today|draft|not checked)/.test(s)) return 'amber';
-  if (/(expired|lapsed|suspend|reject|not in|not connected|offline)/.test(s)) return 'red';
+  if (/(active|paid|open|carried|approved|verified|held|connected|online)/.test(s)) return 'green';
   if (/(planned|development|existing)/.test(s)) return 'blue';
   return 'grey';
 }
