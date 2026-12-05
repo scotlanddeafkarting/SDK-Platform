@@ -10,6 +10,7 @@ import {
   ensureReportPanel,
   loadOpenTicketChannels,
 } from '../modules/reports/reportService.js';
+import { startReportJobs } from '../modules/reports/reportJobs.js';
 import { ensureRolesMessage } from '../modules/welcome/services/rolesMessage.js';
 import { ensureRulesMessage } from '../modules/welcome/services/rulesMessage.js';
 
@@ -84,6 +85,7 @@ export default defineEvent({
     if (isFeatureEnabled('reports')) {
       try {
         await loadOpenTicketChannels();
+        startReportJobs(ctx);
         const result = await ensureReportPanel(ctx);
         ctx.logger.info({ result }, 'Report panel checked');
       } catch (error) {

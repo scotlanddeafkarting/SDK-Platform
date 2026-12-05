@@ -145,6 +145,7 @@ export const STAFF_SECTIONS = [
   { slug: 'roles', label: 'Roles & Permissions', permission: 'permissions.manage', icon: 'KeyRound' },
   { slug: 'enquiries', label: 'Contact Enquiries', permission: 'members.read', icon: 'Mail' },
   { slug: 'safeguarding', label: 'Safeguarding Reports', permission: 'safeguarding.read', icon: 'Shield' },
+  { slug: 'reports', label: 'Discord Reports', permission: 'safeguarding.read', icon: 'Flag' },
   { slug: 'management', label: 'Management Profiles', permission: 'website.manage', icon: 'Contact' },
   { slug: 'board', label: 'Board of Trustees', permission: 'governance.read', icon: 'Landmark' },
   { slug: 'meetings', label: 'Meetings & Minutes', permission: 'meetings.manage', icon: 'NotebookPen' },

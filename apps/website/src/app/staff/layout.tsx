@@ -4,6 +4,7 @@ import { staffNav } from '@/lib/nav';
 import { connectDb } from '@/lib/db';
 import { Enquiry } from '@/lib/enquiries';
 import { SafeguardingReport } from '@/lib/safeguarding';
+import { countUnclaimed } from '@/lib/discord-reports';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       const count = await SafeguardingReport.countDocuments({ status: 'new' });
       const item = nav.find((n) => n.href === '/staff/safeguarding');
       if (item && count > 0) Object.assign(item, { badge: count });
+      const unclaimed = await countUnclaimed();
+      const reports = nav.find((n) => n.href === '/staff/reports');
+      if (reports && unclaimed > 0) Object.assign(reports, { badge: unclaimed });
     } catch { /* optional */ }
   }
   return <DashboardShell user={user} mode="staff" nav={nav}>{children}</DashboardShell>;
