@@ -1,14 +1,19 @@
 'use client';
 import { useActionState, useState } from 'react';
-import { CheckCircle2, Send, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Mail, MessageCircle, Send, TriangleAlert } from 'lucide-react';
+
+const METHODS = [
+  { key: 'email', label: 'Email', Icon: Mail },
+  { key: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle },
+] as const;
 import { sendEnquiry, type ContactState } from './actions';
 
 const field = 'mt-1 w-full rounded-md border border-[#42688d] bg-[#071426] px-3 py-2.5 text-white placeholder:text-white/40';
 
 export function ContactForm({ topics, initialTopic }: { topics: { key: string; label: string }[]; initialTopic: string }) {
   const [state, action, pending] = useActionState<ContactState, FormData>(sendEnquiry, { ok: false, message: '' });
-  const [method, setMethod] = useState<'email' | 'discord'>('email');
   const err = (k: string) => state.errors?.[k];
+  const [method, setMethod] = useState<(typeof METHODS)[number]['key']>('email');
 
   if (state.ok) {
     return (
@@ -34,20 +39,27 @@ export function ContactForm({ topics, initialTopic }: { topics: { key: string; l
         <input name="name" autoComplete="name" maxLength={80} className={field} aria-invalid={!!err('name')} />
         {err('name') && <span className="mt-1 block text-sm text-red-300">{err('name')}</span>}
       </label>
+      <label className="text-sm font-semibold">Your email address
+        <input name="replyTo" type="email" autoComplete="email" maxLength={120} className={field} aria-invalid={!!err('replyTo')} />
+        {err('replyTo') && <span className="mt-1 block text-sm text-red-300">{err('replyTo')}</span>}
+      </label>
       <fieldset>
         <legend className="text-sm font-semibold">How should we reply? <span className="font-normal text-white/60">(always in writing)</span></legend>
-        <div className="mt-2 flex gap-3">
-          {(['email', 'discord'] as const).map((m) => (
-            <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold ${method === m ? 'border-saltire-light bg-saltire/30' : 'border-white/25'}`}>
-              <input type="radio" name="replyMethod" value={m} checked={method === m} onChange={() => setMethod(m)} /> {m === 'email' ? 'Email' : 'Discord message'}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {METHODS.map(({ key, label, Icon }) => (
+            <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-sky-400 ${method === key ? 'border-sky-400 bg-saltire/30' : 'border-white/25 hover:border-white/50'}`}>
+              <input type="radio" name="replyMethod" value={key} checked={method === key} onChange={() => setMethod(key)} className="sr-only" />
+              <Icon className="h-4 w-4" aria-hidden="true" /> {label}
             </label>
           ))}
         </div>
       </fieldset>
-      <label className="text-sm font-semibold">{method === 'email' ? 'Your email address' : 'Your Discord username'}
-        <input name="replyTo" type={method === 'email' ? 'email' : 'text'} autoComplete={method === 'email' ? 'email' : 'off'} maxLength={120} className={field} aria-invalid={!!err('replyTo')} />
-        {err('replyTo') && <span className="mt-1 block text-sm text-red-300">{err('replyTo')}</span>}
-      </label>
+      {method !== 'email' && (
+        <label className="text-sm font-semibold">Your mobile number <span className="font-normal text-white/60">(UK mobile with WhatsApp — used only to reply to this message)</span>
+          <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="07700 900123" maxLength={20} className={field} aria-invalid={!!err('phone')} />
+          {err('phone') && <span className="mt-1 block text-sm text-red-300">{err('phone')}</span>}
+        </label>
+      )}
       <label className="text-sm font-semibold">Your message
         <textarea name="message" rows={6} maxLength={2000} className={field} aria-invalid={!!err('message')} />
         {err('message') && <span className="mt-1 block text-sm text-red-300">{err('message')}</span>}

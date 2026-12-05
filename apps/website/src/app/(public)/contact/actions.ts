@@ -11,12 +11,14 @@ const input = z
   .object({
     topic: z.enum(ENQUIRY_TOPICS.map((t) => t.key) as [string, ...string[]], { message: 'Choose who your message is for.' }),
     name: z.string().trim().min(2, 'Enter your name.').max(80),
-    replyMethod: z.enum(['email', 'discord'], { message: 'Choose how we should reply.' }),
-    replyTo: z.string().trim().min(2, 'Enter your email address or Discord username.').max(120),
+    replyMethod: z.enum(['email', 'whatsapp'], { message: 'Choose how we should reply.' }).default('email'),
+    phone: z.string().trim().max(20).optional().transform((v) => (v ? v.replace(/[\s()-]/g, '') : undefined)),
+    replyTo: z.string().trim().min(2, 'Enter your email address.').max(120),
     message: z.string().trim().min(10, 'Your message is too short (10 characters or more).').max(2000, 'Your message is too long (2000 characters maximum).'),
     website: z.string().max(0).optional(), // hidden spam trap — people never fill it in
   })
-  .refine((d) => d.replyMethod !== 'email' || z.string().email().safeParse(d.replyTo).success, { path: ['replyTo'], message: 'Enter a valid email address.' });
+  .refine((d) => z.string().email().safeParse(d.replyTo).success, { path: ['replyTo'], message: 'Enter a valid email address.' })
+  .refine((d) => d.replyMethod === 'email' || /^(?:\+44|0)7\d{9}$/.test(d.phone ?? ''), { path: ['phone'], message: 'Enter a UK mobile number, for example 07700 900123.' });
 
 // Simple in-memory limit: 5 messages per address per 10 minutes.
 const hits = new Map<string, number[]>();
@@ -40,12 +42,15 @@ export async function sendEnquiry(_prev: ContactState, formData: FormData): Prom
   if (!allowed(ip)) return { ok: false, message: 'Too many messages. Please wait 10 minutes and try again.' };
   try {
     await connectDb();
-    const { website: _ignored, ...data } = parsed.data;
-    await Enquiry.create({ ...data, topic: data.topic as EnquiryTopic });
-    await sendContactAlert(data.topic as EnquiryTopic);
+    const { website: _ignored, ...rest } = parsed.data;
+    // Only keep the phone number if they asked for a text or WhatsApp reply (data minimisation).
+    const data = { ...rest, phone: rest.replyMethod === 'email' ? undefined : rest.phone };
+    const doc = await Enquiry.create({ ...data, topic: data.topic as EnquiryTopic });
+    const alert = await sendContactAlert(data.topic as EnquiryTopic);
+    if (alert) await Enquiry.updateOne({ _id: doc._id }, { alertMessageId: alert.messageId, alertWebhookKey: alert.webhookKey }).catch(() => undefined);
     return { ok: true, message: 'Thank you. Your message has been sent to SDK. We will reply in writing.' };
   } catch (err) {
     console.error('[contact] could not save enquiry:', err);
-    return { ok: false, message: 'Sorry, your message could not be sent right now. Please try again later or ask in the SDK Discord.' };
+    return { ok: false, message: 'Sorry, your message could not be sent right now. Please try again later.' };
   }
 }

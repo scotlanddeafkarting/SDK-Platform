@@ -2,6 +2,7 @@ import { Events } from 'discord.js';
 import { isFeatureEnabled } from '../config/features.js';
 import { commandLabel, COMMANDS_HASH_KEY, syncCommands } from '../core/commands/commandSync.js';
 import { getBotSetting, setBotSetting } from '../core/database/models/BotSetting.js';
+import { startHeartbeat } from '../core/health/heartbeat.js';
 import { startupReport } from '../core/logging/startupReport.js';
 import { defineEvent } from '../core/types/Event.js';
 import { deleteExpiredReports } from '../modules/reports/reportService.js';
@@ -16,6 +17,14 @@ export default defineEvent({
       { tag: client.user.tag, commands: ctx.commands.size },
       'SDK Guardian is online',
     );
+
+    // Live status for the SDK website (Platform page).
+    startHeartbeat(client, {
+      guildId: ctx.guild.guildId,
+      startedAt: ctx.startedAt,
+      version: ctx.version,
+      logger: ctx.logger,
+    });
 
     // SDK Guardian is for SDK's server only. Leave any other server.
     for (const guild of client.guilds.cache.values()) {

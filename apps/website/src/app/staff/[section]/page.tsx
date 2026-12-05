@@ -104,7 +104,7 @@ export default async function StaffSection({ params }: { params: Promise<{ secti
       );
     }
     case 'enquiries':
-      return (<><PageTitle title={title} intro="Messages sent from the public Contact page. Reply in writing by the method the person chose." /><EnquiryList canSeeSafeguarding={user.permissions.includes('safeguarding.read')} /></>);
+      return (<><PageTitle title={title} intro="Messages sent from the public Contact page. Reply in writing by the method the person chose." /><EnquiryList canSeeSafeguarding={user.permissions.includes('safeguarding.read')} canDelete={user.permissions.includes('members.update')} canDeleteSafeguarding={user.permissions.includes('safeguarding.manage')} /></>);
     case 'management':
       return (<><PageTitle title={title} intro="These profiles appear on the public Team page. Name is the main title; Position is shown underneath as the role. Photos: PNG, JPEG or WebP, up to 2 MB. Only publish names and photos with each person's permission." /><ManagementEditor /></>);
     case 'board':

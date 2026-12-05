@@ -16,8 +16,11 @@ export interface EnquiryDoc {
   _id: Types.ObjectId;
   topic: EnquiryTopic;
   name: string;
-  replyMethod: 'email' | 'discord';
-  replyTo: string;
+  replyMethod: 'email' | 'text' | 'whatsapp' | 'discord'; // discord: old messages only
+  replyTo: string; // email address
+  phone?: string; // UK mobile, only when they chose text or WhatsApp
+  alertMessageId?: string; // Discord alert message (so it can be removed when the enquiry is deleted)
+  alertWebhookKey?: string; // which CONTACT_WEBHOOK_* env var posted it
   message: string;
   status: 'new' | 'replied' | 'closed';
   createdAt: Date;
@@ -27,8 +30,11 @@ const schema = new Schema<EnquiryDoc>(
   {
     topic: { type: String, enum: ENQUIRY_TOPICS.map((t) => t.key), required: true },
     name: { type: String, required: true, maxlength: 80 },
-    replyMethod: { type: String, enum: ['email', 'discord'], required: true },
+    replyMethod: { type: String, enum: ['email', 'text', 'whatsapp', 'discord'], required: true },
     replyTo: { type: String, required: true, maxlength: 120 },
+    phone: { type: String, maxlength: 20 },
+    alertMessageId: { type: String, maxlength: 32 },
+    alertWebhookKey: { type: String, maxlength: 40 },
     message: { type: String, required: true, maxlength: 2000 },
     status: { type: String, enum: ['new', 'replied', 'closed'], default: 'new' },
   },

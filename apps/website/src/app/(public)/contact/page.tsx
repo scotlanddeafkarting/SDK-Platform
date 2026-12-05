@@ -1,7 +1,6 @@
 import { HeroTitle } from '@/components/HeroTitle';
 import Link from 'next/link';
-import { Crown, HandCoins, NotebookPen, ShieldCheck, UserPlus, CalendarDays, Mail, MessageSquare, ArrowRight, ChevronRight, Info, Link2, Users } from 'lucide-react';
-import { DiscordIcon } from '@/components/icons';
+import { Crown, HandCoins, NotebookPen, ShieldCheck, UserPlus, CalendarDays, Mail, MessageSquare, ArrowRight, ChevronRight, Info, MessageCircle, Link2, Users } from 'lucide-react';
 import { SaltireHero } from '@/components/SaltireHero';
 import { StatsChequer } from '@/components/StatsChequer';
 import { ENQUIRY_TOPICS } from '@/lib/enquiries';
@@ -25,7 +24,9 @@ const QUICK = [
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
   const { topic } = await searchParams;
   const initialTopic = ENQUIRY_TOPICS.some(t=>t.key===topic) ? topic! : 'membership';
-  const invite = process.env.DISCORD_INVITE_URL?.startsWith('https://') ? process.env.DISCORD_INVITE_URL : null;
+  const phone = /^(?:\+44|0)7\d{9}$/.test((process.env.CONTACT_PHONE ?? '').replace(/\s/g, '')) ? process.env.CONTACT_PHONE!.trim() : null;
+  const waNumber = phone ? phone.replace(/\s/g, '').replace(/^0/, '44').replace(/^\+/, '') : null;
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.CONTACT_EMAIL ?? '') ? process.env.CONTACT_EMAIL : null;
   return <div className="sdk-contact-page bg-[#040a18] text-white">
     <section className="sdk-stats-hero relative isolate overflow-hidden border-b border-saltire/60">
       <SaltireHero/>
@@ -33,7 +34,11 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       <span className="sdk-tartan-corner" aria-hidden="true"/>
       <div className="sdk-stats-hero-copy relative z-[2] mx-auto max-w-[1500px] px-6 py-6 lg:px-12">
         <HeroTitle className="font-display font-black uppercase italic">Contact <span className="text-sky-400">SDK</span></HeroTitle>
-        <p className="mt-2 text-white/85">Get in touch with Scotland Deaf Karting. Written and visual communication — no phone calls needed.</p>
+        <div className="mt-3 max-w-3xl space-y-3 text-white/85">
+          <p>Scotland Deaf Karting (SDK) is a Deaf-led club run entirely by volunteers. We bring Deaf and hard-of-hearing people across Scotland together through karting — from first-time rental sessions to competitive racing.</p>
+          <p>Our trustees and officers give their own time to run SDK alongside work, family and life, so please bear with us. We will reply as soon as we can, always in writing — no phone calls needed.</p>
+          <p>Questions about joining, race days, sponsorship or anything else? Send us a message below and the right person will get back to you.{email && <> You can also email us at <a href={`mailto:${email}`} className="font-semibold text-sky-400 hover:underline">{email}</a>.</>}</p>
+        </div>
       </div>
     </section>
     <div className="mx-auto max-w-[1500px] px-4 py-6 lg:px-8">
@@ -55,17 +60,13 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
           <section className="sdk-events-panel">
             <header className="sdk-events-panel-header"><MessageSquare/><h2>Other Ways to Contact Us</h2></header>
             <div className="sdk-contact-directory">
-              <div className="sdk-contact-person"><span className="sdk-contact-icon"><Mail/></span><span><strong>Email / written enquiries</strong><small>Use the contact form and select email as your reply method.</small></span></div>
-              <div className="sdk-contact-person"><span className="sdk-contact-icon sdk-contact-discord"><DiscordIcon/></span><span><strong>SDK Discord</strong><small>Community, written messages and event updates.</small>{invite?<a href={invite} target="_blank" rel="noopener noreferrer" className="sdk-event-text-button">Join SDK Discord <ArrowRight className="h-4 w-4"/></a>:<small className="mt-1">Invite link coming soon.</small>}</span></div>
+              <div className="sdk-contact-person"><span className="sdk-contact-icon"><Mail/></span><span><strong>Email / written enquiries</strong><small>Use the contact form — choose a reply by email or WhatsApp.</small></span></div>
+              {phone && <div className="sdk-contact-person"><span className="sdk-contact-icon"><MessageCircle aria-hidden="true"/></span><span><strong>WhatsApp</strong><small>Message us on <span className="font-semibold text-white">{phone}</span> — written messages only, no calls.</small><span className="mt-2 flex flex-wrap gap-3"><a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="sdk-event-text-button">WhatsApp <ArrowRight className="h-4 w-4"/></a></span></span></div>}
             </div>
           </section>
           <section className="sdk-events-panel">
             <header className="sdk-events-panel-header"><Link2/><h2>Quick Links</h2><StatsChequer className="sdk-stats-panel-chequer"/></header>
             <div className="sdk-contact-quick">{QUICK.map(({href,icon:Icon,title,text})=><Link key={href} href={href}><Icon aria-hidden="true"/><strong>{title}</strong><small>{text}</small><ArrowRight className="sdk-contact-arrow" aria-hidden="true"/></Link>)}</div>
-          </section>
-          <section className="sdk-events-panel">
-            <header className="sdk-events-panel-header"><Info/><h2>How Joining Works</h2></header>
-            <ol className="list-decimal space-y-2 py-4 pl-9 pr-4 text-sm text-white/80"><li>Join the SDK Discord server.</li><li>Sign in to this website with Discord.</li><li>Complete the membership application.</li><li>The Board reviews it, then you pay the membership fee.</li></ol>
           </section>
         </aside>
       </div>

@@ -15,6 +15,7 @@ import { EVENTS_DIR, MODULES_DIR } from './config/paths.js';
 import { connectDatabase, disconnectDatabase } from './core/database/connection.js';
 import { loadCommands, loadComponents } from './core/loaders/commandLoader.js';
 import { attachEvents, loadEvents } from './core/loaders/eventLoader.js';
+import { markOffline } from './core/health/heartbeat.js';
 import { createLogger, type Logger } from './core/logging/logger.js';
 import { startupReport } from './core/logging/startupReport.js';
 import type { BotContext } from './core/types/BotContext.js';
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
   });
 
   registerShutdown(logger, async () => {
+    await markOffline('shutdown');
     await client.destroy();
     await disconnectDatabase(logger);
   });
