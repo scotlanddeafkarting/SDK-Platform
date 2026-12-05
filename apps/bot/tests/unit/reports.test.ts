@@ -27,6 +27,11 @@ describe('report form IDs', () => {
     expect(parseReportFormArgs(parseCustomId(reportFormId(target)).args)).toEqual(target);
   });
 
+  it('round-trips a general report (Report an issue panel)', () => {
+    const target = { kind: 'general' } as const;
+    expect(parseReportFormArgs(parseCustomId(reportFormId(target)).args)).toEqual(target);
+  });
+
   it('rejects damaged IDs', () => {
     expect(parseReportFormArgs(['x'])).toBeNull();
     expect(parseReportFormArgs(['m', '1'])).toBeNull();
@@ -40,7 +45,7 @@ describe('report buttons', () => {
       .flatMap((row) => row.components)
       .map((b) => (b.toJSON() as { custom_id?: string }).custom_id);
 
-  it('shows Take case + Close when open, nothing when closed', () => {
+  it('shows Claim + Close when open, nothing when closed', () => {
     expect(ids(logButtons('open', 7, null))).toEqual([
       'report.status:take:7',
       'report.status:close:7',
@@ -54,6 +59,15 @@ describe('report buttons', () => {
 
   it('ticket buttons: video, resolved, close', () => {
     expect(ids(ticketButtons(7, false))).toEqual([
+      'report.ticket:video:7',
+      'report.ticket:resolve:7',
+      'report.ticket:close:7',
+    ]);
+  });
+
+  it('unclaimed ticket shows Claim first', () => {
+    expect(ids(ticketButtons(7, false, false))).toEqual([
+      'report.ticket:claim:7',
       'report.ticket:video:7',
       'report.ticket:resolve:7',
       'report.ticket:close:7',

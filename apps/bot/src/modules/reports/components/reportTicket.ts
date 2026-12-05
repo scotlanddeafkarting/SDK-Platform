@@ -1,16 +1,22 @@
 import { MessageFlags } from 'discord.js';
 import { createEmbed } from '../../../core/embeds/embedFactory.js';
 import { ValidationError } from '../../../core/errors/AppError.js';
-import { toMemberIdentity } from '../../../core/permissions/guard.js';
-import { getPermissionLevel, PermissionLevel } from '../../../core/permissions/levels.js';
+import { PermissionLevel } from '../../../core/permissions/levels.js';
 import { defineComponent } from '../../../core/types/Component.js';
 import { caseName, REPORT_IDS, ticketButtons } from '../reportForm.js';
-import { closeReport, getReportCase, openVideo } from '../reportService.js';
+import {
+  canHandleReports,
+  claimReport,
+  closeReport,
+  getReportCase,
+  openVideo,
+} from '../reportService.js';
 
 /**
  * Buttons inside a report channel.
- * - Video chat: the reporter or a Volunteer can open it.
- * - Resolved / Close without action: Volunteers and above only.
+ * - Claim: Safeguarding Officer or Trustees and above.
+ * - BSL video chat: the reporter or staff.
+ * - Resolved / Close without action: Safeguarding Officer or Trustees and above.
  */
 export default defineComponent({
   prefix: REPORT_IDS.ticket,
@@ -22,15 +28,25 @@ export default defineComponent({
     if (!Number.isInteger(caseNumber)) throw new ValidationError('This button is out of date.');
 
     const report = await getReportCase(caseNumber);
-    const isStaff =
-      getPermissionLevel(toMemberIdentity(interaction.member), ctx.guild.roles) >=
-      PermissionLevel.Volunteer;
+    const isStaff = canHandleReports(ctx, interaction.member);
     const isReporter = interaction.user.id === report.reporterId;
+    const claimed = report.status !== 'open';
+
+    if (action === 'claim') {
+      if (!isStaff)
+        throw new ValidationError('Only the Safeguarding Officer or a Trustee can claim a case.');
+      await interaction.deferUpdate();
+      await claimReport(ctx, interaction.guild, caseNumber, interaction.user.id);
+      await interaction.editReply({
+        components: ticketButtons(caseNumber, report.videoChannelId !== null, true),
+      });
+      return;
+    }
 
     if (action === 'video') {
       if (!isStaff && !isReporter) throw new ValidationError('This button is not for you.');
       const videoId = await openVideo(ctx, interaction.guild, caseNumber);
-      await interaction.update({ components: ticketButtons(caseNumber, true) });
+      await interaction.update({ components: ticketButtons(caseNumber, true, claimed) });
       await interaction.followUp({
         embeds: [
           createEmbed('info', {
@@ -42,7 +58,8 @@ export default defineComponent({
       return;
     }
 
-    if (!isStaff) throw new ValidationError('Only a Volunteer can close this case.');
+    if (!isStaff)
+      throw new ValidationError('Only the Safeguarding Officer or a Trustee can close this case.');
     await interaction.reply({
       embeds: [
         createEmbed('info', {

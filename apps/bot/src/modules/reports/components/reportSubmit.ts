@@ -13,9 +13,19 @@ import {
   REPORT_IDS,
   statusText,
 } from '../reportForm.js';
-import { nextReportNumber, reportLogChannelId, saveReportCase } from '../reportService.js';
+import { ReportCase } from '../models/ReportCase.js';
+import {
+  canHandleReports,
+  nextReportNumber,
+  openReportChannel,
+  reportLogChannelId,
+  saveReportCase,
+} from '../reportService.js';
 
-/** A member sent the report form → post it privately to #moderator-logs. */
+const MAX_OPEN_PER_MEMBER = 2;
+const MAX_NEW_PER_HOUR = 3;
+
+/** A member sent the report form → log it in #moderator-logs and open a private channel straight away. */
 export default defineComponent({
   prefix: REPORT_IDS.form,
   permission: PermissionLevel.Guest,
@@ -26,6 +36,32 @@ export default defineComponent({
     if (target === null) throw new ValidationError('This form is out of date. Please try again.');
     const details = interaction.fields.getTextInputValue(REPORT_IDS.details).trim();
     if (details.length < 5) throw new ValidationError('Please say what is wrong.');
+    const subject =
+      target.kind === 'general'
+        ? interaction.fields.getTextInputValue(REPORT_IDS.subject).trim().slice(0, 200) || null
+        : null;
+
+    // Spam limits (staff are not limited).
+    if (!canHandleReports(ctx, interaction.member)) {
+      const [openCount, lastHour] = await Promise.all([
+        ReportCase.countDocuments({
+          reporterId: interaction.user.id,
+          status: { $in: ['open', 'taken'] },
+        }),
+        ReportCase.countDocuments({
+          reporterId: interaction.user.id,
+          createdAt: { $gt: new Date(Date.now() - 3_600_000) },
+        }),
+      ]);
+      if (openCount >= MAX_OPEN_PER_MEMBER)
+        throw new ValidationError(
+          'You already have open reports. Please use your existing report channel.',
+        );
+      if (lastHour >= MAX_NEW_PER_HOUR)
+        throw new ValidationError(
+          'You have sent several reports in the last hour. Please wait, or contact a Trustee directly.',
+        );
+    }
 
     const logChannel = await getSendableChannel(
       ctx.client,
@@ -66,6 +102,13 @@ export default defineComponent({
             : '*Already deleted before the report arrived.*',
         },
       );
+    } else if (target.kind === 'general') {
+      reportedId = null;
+      embed.setTitle(`📣 ${caseName(caseNumber)} — issue reported`).addFields({
+        name: 'About',
+        value: subject ?? '*Not given*',
+        inline: true,
+      });
     } else {
       reportedId = target.userId;
       embed.setTitle(`📣 ${caseName(caseNumber)} — member reported`).addFields({
@@ -92,6 +135,9 @@ export default defineComponent({
     });
     await saveReportCase({
       caseNumber,
+      kind: target.kind,
+      subject,
+      details,
       reporterId: interaction.user.id,
       reportedId,
       logChannelId: logMessage.channelId,
@@ -99,15 +145,23 @@ export default defineComponent({
     });
     ctx.logger.info({ caseNumber, kind: target.kind }, 'Report received');
 
+    let channelText = 'A member of SDK staff will open a **private channel** with you.';
+    try {
+      const channel = await openReportChannel(ctx, interaction.guild, caseNumber);
+      channelText = `Your private channel is open: ${channel.toString()}`;
+    } catch (error) {
+      ctx.logger.error({ err: error, caseNumber }, 'Could not open report channel');
+    }
+
     await interaction.editReply({
       embeds: [
         createEmbed('success', {
           title: `${caseName(caseNumber)} sent — thank you`,
           description:
-            'Your report was sent privately to the SDK Volunteers.\n' +
-            'The person will **not** be told who reported them.\n' +
-            'A Volunteer will open a **private channel** with you to talk about it ' +
-            '(in writing, or by video in BSL if you prefer).\n\n' +
+            'Your report was sent privately to SDK staff.\n' +
+            'The person will **not** be told who reported them.\n\n' +
+            `${channelText}\n` +
+            'Write there in English, or press **BSL video chat** to sign face to face.\n\n' +
             '**In danger or worried about someone’s safety?** Contact the Safeguarding Officer or a Trustee directly. ' +
             'In an emergency, call **999** (or text **999** if you have registered for emergencySMS).',
         }),

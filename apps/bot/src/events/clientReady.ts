@@ -5,7 +5,11 @@ import { getBotSetting, setBotSetting } from '../core/database/models/BotSetting
 import { startHeartbeat } from '../core/health/heartbeat.js';
 import { startupReport } from '../core/logging/startupReport.js';
 import { defineEvent } from '../core/types/Event.js';
-import { deleteExpiredReports } from '../modules/reports/reportService.js';
+import {
+  deleteExpiredReports,
+  ensureReportPanel,
+  loadOpenTicketChannels,
+} from '../modules/reports/reportService.js';
 import { ensureRolesMessage } from '../modules/welcome/services/rolesMessage.js';
 import { ensureRulesMessage } from '../modules/welcome/services/rulesMessage.js';
 
@@ -78,6 +82,13 @@ export default defineEvent({
 
     // Delete report cases (and their transcripts) older than the retention period.
     if (isFeatureEnabled('reports')) {
+      try {
+        await loadOpenTicketChannels();
+        const result = await ensureReportPanel(ctx);
+        ctx.logger.info({ result }, 'Report panel checked');
+      } catch (error) {
+        ctx.logger.error({ err: error }, 'Could not set up the report panel');
+      }
       const cleanUp = (): void => {
         deleteExpiredReports(ctx).catch((error: unknown) => {
           ctx.logger.error({ err: error }, 'Could not delete expired reports');

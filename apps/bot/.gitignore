@@ -151,3 +151,4 @@ vite.config.ts.timestamp-*
 # SDK Guardian server-specific IDs (use config/guild.example.json as template)
 config/guild.json
 config/guild.test.json
+_backups/

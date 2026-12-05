@@ -10,6 +10,7 @@ import {
   OverwriteType,
   PermissionFlagsBits,
   type Guild,
+  type GuildMember,
   type GuildTextBasedChannel,
   type Message,
   type OverwriteResolvable,
@@ -19,16 +20,26 @@ import { findChannel } from '../../config/guild.js';
 import { settings } from '../../config/settings.js';
 import { nextSequence } from '../../core/database/models/Counter.js';
 import { AppError, NotFoundError, ValidationError } from '../../core/errors/AppError.js';
+import { toMemberIdentity } from '../../core/permissions/guard.js';
+import { getPermissionLevel, PermissionLevel } from '../../core/permissions/levels.js';
 import type { BotContext } from '../../core/types/BotContext.js';
 import { buildTranscript, type TranscriptMessage } from '../logging/messageLog.js';
-import { ReportCase, type ReportCaseDoc, type ReportCaseStatus } from './models/ReportCase.js';
 import {
+  ReportCase,
+  type ReportCaseDoc,
+  type ReportCaseStatus,
+  type ReportKind,
+  type TranscriptLine,
+} from './models/ReportCase.js';
+import {
+  buildReportPanel,
   caseName,
   logButtons,
   statusText,
   ticketButtons,
   ticketChannelName,
 } from './reportForm.js';
+import { ensurePermanentMessage, type PermanentResult } from '../../core/utils/permanentMessage.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TRANSCRIPT_MESSAGES = 2000;
@@ -40,6 +51,9 @@ export async function nextReportNumber(): Promise<number> {
 
 export async function saveReportCase(input: {
   caseNumber: number;
+  kind?: ReportKind;
+  subject?: string | null;
+  details?: string | null;
   reporterId: string;
   reportedId: string | null;
   logChannelId: string;
@@ -49,6 +63,9 @@ export async function saveReportCase(input: {
   const now = input.now ?? new Date();
   await ReportCase.create({
     caseNumber: input.caseNumber,
+    kind: input.kind ?? 'user',
+    subject: input.subject ?? null,
+    details: input.details ?? null,
     reporterId: input.reporterId,
     reportedId: input.reportedId,
     logChannelId: input.logChannelId,
@@ -77,6 +94,13 @@ function staffRoleIds(ctx: BotContext): string[] {
     roles.sdkFounder,
     ...Object.values(roles.offices),
   ].filter((id) => id !== '');
+}
+
+/** Who can claim and close a case: the Safeguarding Officer, Trustees and above. */
+export function canHandleReports(ctx: BotContext, member: GuildMember): boolean {
+  const safeguarding = ctx.guild.roles.offices.safeguardingOfficer;
+  if (safeguarding !== '' && member.roles.cache.has(safeguarding)) return true;
+  return getPermissionLevel(toMemberIdentity(member), ctx.guild.roles) >= PermissionLevel.Trustee;
 }
 
 /** Who can see a report channel: reporter + staff. Never the reported person. */
@@ -183,17 +207,45 @@ async function updateLogMessage(
   }
 }
 
-/** "Take case": create the private report channel. */
-export async function takeReport(
+/** Report channels that are open right now (channel ID → case number). Used by the live transcript copy. */
+const openTicketChannels = new Map<string, number>();
+
+/** Load open report channels when the bot starts. */
+export async function loadOpenTicketChannels(): Promise<void> {
+  openTicketChannels.clear();
+  const open = await ReportCase.find(
+    { status: { $in: ['open', 'taken'] }, ticketChannelId: { $ne: null } },
+    { caseNumber: 1, ticketChannelId: 1 },
+  ).lean();
+  for (const r of open)
+    if (r.ticketChannelId !== null) openTicketChannels.set(r.ticketChannelId, r.caseNumber);
+}
+
+/** Copy one report-channel message into the case (for the SDK website). Returns false if not a report channel. */
+export async function appendTranscriptLine(
+  channelId: string,
+  line: TranscriptLine,
+): Promise<boolean> {
+  const caseNumber = openTicketChannels.get(channelId);
+  if (caseNumber === undefined) return false;
+  await ReportCase.updateOne(
+    { caseNumber },
+    { $push: { transcript: { $each: [line], $slice: -MAX_TRANSCRIPT_MESSAGES } } },
+  );
+  return true;
+}
+
+/** New report → open its private channel straight away (not claimed yet). */
+export async function openReportChannel(
   ctx: BotContext,
   guild: Guild,
   caseNumber: number,
-  handlerId: string,
 ): Promise<GuildTextBasedChannel> {
   const report = await getReportCase(caseNumber);
-  if (report.status !== 'open')
-    throw new ValidationError(`${caseName(caseNumber)} has already been taken or closed.`);
-
+  if (report.ticketChannelId !== null) {
+    const existing = await guild.channels.fetch(report.ticketChannelId).catch(() => null);
+    if (existing?.isTextBased() === true) return existing;
+  }
   const parent = await ticketCategoryId(ctx, guild);
   if (parent === null) {
     throw new AppError(
@@ -205,42 +257,45 @@ export async function takeReport(
     name: ticketChannelName(caseNumber),
     type: ChannelType.GuildText,
     parent,
-    topic: `${caseName(caseNumber)} — private. Only the reporter and Volunteers can see this channel.`,
+    topic: `${caseName(caseNumber)} — private. Only the reporter and SDK staff can see this channel.`,
     permissionOverwrites: ticketOverwrites(ctx, guild, report, 'text'),
-    reason: `${caseName(caseNumber)} taken by ${handlerId}`,
+    reason: `${caseName(caseNumber)} opened`,
   });
-
   const updated = await ReportCase.findOneAndUpdate(
-    { caseNumber, status: 'open' },
-    { $set: { status: 'taken', handlerId, ticketChannelId: channel.id } },
+    { caseNumber },
+    { $set: { ticketChannelId: channel.id } },
     { returnDocument: 'after' },
   ).lean();
-  if (updated === null) {
-    // Someone else took it at the same moment.
-    await channel.delete('Duplicate report channel').catch(() => undefined);
-    throw new ValidationError(`${caseName(caseNumber)} has already been taken.`);
-  }
+  openTicketChannels.set(channel.id, caseNumber);
 
+  // Safeguarding Officer is asked first; Trustees can also claim.
+  const safeguardingRole = ctx.guild.roles.offices.safeguardingOfficer;
+  const ping = [`<@${report.reporterId}>`, safeguardingRole !== '' ? `<@&${safeguardingRole}>` : '']
+    .filter(Boolean)
+    .join(' ');
   await channel.send({
-    content: `<@${report.reporterId}> <@${handlerId}>`,
+    content: ping,
     embeds: [
       new EmbedBuilder()
-        .setColor(COLOURS.brand)
+        .setColor(COLOURS.warning)
         .setTitle(caseName(caseNumber))
         .setDescription(
-          `Hi <@${report.reporterId}>, thank you for your report.\n` +
-            `<@${handlerId}> from the SDK Volunteers is here to help.\n\n` +
-            '• You can write here in English, or\n' +
-            '• press **Video chat** if you prefer to sign in **BSL** or talk face to face.\n\n' +
+          `Hi <@${report.reporterId}>, thank you for your report. A member of SDK staff will be with you soon.\n\n` +
+            '• Write here in English, or\n' +
+            '• press **BSL video chat** if you prefer to sign face to face.\n\n' +
             'This channel is private. The person you reported **cannot** see it.\n' +
-            'When the case is finished, this channel is closed and a copy is kept for 12 months.',
+            'When the case is finished, a copy is kept for 12 months, then deleted.\n\n' +
+            '**Staff:** the Safeguarding Officer is asked first. A Trustee can press **Claim** if they are not available.',
         ),
     ],
-    components: ticketButtons(caseNumber, false),
-    allowedMentions: { users: [report.reporterId, handlerId] },
+    components: ticketButtons(caseNumber, false, false),
+    allowedMentions: {
+      users: [report.reporterId],
+      roles: safeguardingRole !== '' ? [safeguardingRole] : [],
+    },
   });
 
-  // Copy the report details into the channel for the Volunteer.
+  // Copy the report details into the channel for staff.
   try {
     const logChannel = await ctx.client.channels.fetch(report.logChannelId);
     const logMessage = logChannel?.isTextBased()
@@ -261,8 +316,72 @@ export async function takeReport(
     ctx.logger.warn({ err: error }, 'Could not copy report details into report channel');
   }
 
+  if (updated !== null) await updateLogMessage(ctx, updated);
+  return channel;
+}
+
+/** "Claim": a staff member takes responsibility for the case. */
+export async function claimReport(
+  ctx: BotContext,
+  guild: Guild,
+  caseNumber: number,
+  handlerId: string,
+): Promise<GuildTextBasedChannel> {
+  const before = await getReportCase(caseNumber);
+  if (before.status !== 'open')
+    throw new ValidationError(`${caseName(caseNumber)} has already been claimed or closed.`);
+  // Older reports (before 5 Dec 2026) have no channel yet.
+  const channel = await openReportChannel(ctx, guild, caseNumber);
+
+  const updated = await ReportCase.findOneAndUpdate(
+    { caseNumber, status: 'open' },
+    { $set: { status: 'taken', handlerId, claimedAt: new Date() } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (updated === null)
+    throw new ValidationError(`${caseName(caseNumber)} has already been claimed.`);
+
+  await channel.send({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(COLOURS.brand)
+        .setDescription(`✋ <@${handlerId}> has claimed this case and will help you.`),
+    ],
+    allowedMentions: { users: [updated.reporterId] },
+  });
   await updateLogMessage(ctx, updated);
   return channel;
+}
+
+/** Re-draw the buttons on the first bot message in a report channel. */
+export async function refreshTicketButtons(
+  channel: GuildTextBasedChannel,
+  report: ReportCaseDoc,
+): Promise<void> {
+  const messages = await channel.messages.fetch({ limit: 20 }).catch(() => null);
+  const first = messages
+    ?.filter((m) => m.author.id === channel.client.user.id && m.components.length > 0)
+    .last();
+  await first
+    ?.edit({
+      components: ticketButtons(
+        report.caseNumber,
+        report.videoChannelId !== null,
+        report.status !== 'open',
+      ),
+    })
+    .catch(() => undefined);
+}
+
+/** Post or update the permanent panel in #report-an-issue. */
+export async function ensureReportPanel(ctx: BotContext): Promise<PermanentResult> {
+  return ensurePermanentMessage(
+    ctx.client,
+    ctx.logger,
+    'report-panel',
+    findChannel(ctx.guild, 'reportAnIssue'),
+    buildReportPanel(),
+  );
 }
 
 /** "Video chat": create a private voice/video channel for the case. */
@@ -272,7 +391,8 @@ export async function openVideo(
   caseNumber: number,
 ): Promise<string> {
   const report = await getReportCase(caseNumber);
-  if (report.status !== 'taken') throw new ValidationError('This case is not open.');
+  if (report.status !== 'taken' && report.status !== 'open')
+    throw new ValidationError('This case is not open.');
   if (report.videoChannelId !== null) return report.videoChannelId;
 
   const parent = await ticketCategoryId(ctx, guild);
@@ -321,6 +441,7 @@ export async function closeReport(
   caseNumber: number,
   closedBy: string,
   outcome: Extract<ReportCaseStatus, 'resolved' | 'closed'>,
+  reason: string | null = null,
 ): Promise<void> {
   const report = await getReportCase(caseNumber);
   if (report.status === 'resolved' || report.status === 'closed') {
@@ -351,13 +472,21 @@ export async function closeReport(
 
   const updated = await ReportCase.findOneAndUpdate(
     { caseNumber, status: { $in: ['open', 'taken'] } },
-    { $set: { status: outcome, closedAt: new Date(), handlerId: report.handlerId ?? closedBy } },
+    {
+      $set: {
+        status: outcome,
+        closedAt: new Date(),
+        closeReason: reason,
+        handlerId: report.handlerId ?? closedBy,
+      },
+    },
     { returnDocument: 'after' },
   ).lean();
   if (updated === null) throw new ValidationError(`${caseName(caseNumber)} is already closed.`);
 
   await updateLogMessage(ctx, { ...updated, handlerId: closedBy }, files);
 
+  if (report.ticketChannelId !== null) openTicketChannels.delete(report.ticketChannelId);
   for (const id of [report.ticketChannelId, report.videoChannelId]) {
     if (id === null) continue;
     const channel = await guild.channels.fetch(id).catch(() => null);

@@ -5,11 +5,14 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  EmbedBuilder,
   LabelBuilder,
+  type MessageCreateOptions,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
+import { BOT_NAME, COLOURS, SLOGAN } from '../../config/constants.js';
 import { customId } from '../../core/types/Component.js';
 import type { ReportCaseStatus } from './models/ReportCase.js';
 
@@ -18,45 +21,71 @@ export const REPORT_IDS = {
   details: 'details',
   /** Buttons on the report in #moderator-logs: take / close. */
   status: 'report.status',
-  /** Buttons inside the report channel: video / resolve / close. */
+  /** Buttons inside the report channel: claim / video / resolve / close. */
   ticket: 'report.ticket',
+  /** The "Report an issue" button on the #report-an-issue panel. */
+  panel: 'report.panel',
+  subject: 'subject',
 } as const;
 
 /** What is being reported, carried in the form's custom ID. */
 export type ReportTarget =
-  { kind: 'message'; channelId: string; messageId: string } | { kind: 'user'; userId: string };
+  | { kind: 'message'; channelId: string; messageId: string }
+  | { kind: 'user'; userId: string }
+  | { kind: 'general' };
 
 export function reportFormId(target: ReportTarget): string {
-  return target.kind === 'message'
-    ? customId(REPORT_IDS.form, 'm', target.channelId, target.messageId)
-    : customId(REPORT_IDS.form, 'u', target.userId);
+  if (target.kind === 'message')
+    return customId(REPORT_IDS.form, 'm', target.channelId, target.messageId);
+  if (target.kind === 'user') return customId(REPORT_IDS.form, 'u', target.userId);
+  return customId(REPORT_IDS.form, 'g');
 }
 
 export function parseReportFormArgs(args: string[]): ReportTarget | null {
   const [kind, a = '', b = ''] = args;
   if (kind === 'm' && a !== '' && b !== '') return { kind: 'message', channelId: a, messageId: b };
   if (kind === 'u' && a !== '') return { kind: 'user', userId: a };
+  if (kind === 'g') return { kind: 'general' };
   return null;
 }
 
 export function buildReportModal(target: ReportTarget): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId(reportFormId(target))
-    .setTitle(target.kind === 'message' ? 'Report message' : 'Report user')
-    .addLabelComponents(
+  const title =
+    target.kind === 'message'
+      ? 'Report message'
+      : target.kind === 'user'
+        ? 'Report user'
+        : 'Report an issue';
+  const modal = new ModalBuilder().setCustomId(reportFormId(target)).setTitle(title);
+  if (target.kind === 'general') {
+    modal.addLabelComponents(
       new LabelBuilder()
-        .setLabel('What is wrong?')
-        .setDescription('Only Volunteers see this. The person will not be told who reported them.')
+        .setLabel('What is it about? (optional)')
+        .setDescription('A person, an event, a channel, or anything else.')
         .setTextInputComponent(
           new TextInputBuilder()
-            .setCustomId(REPORT_IDS.details)
-            .setStyle(TextInputStyle.Paragraph)
-            .setMinLength(5)
-            .setMaxLength(1000)
-            .setPlaceholder('e.g. Rude messages to me in DMs since Saturday.')
-            .setRequired(true),
+            .setCustomId(REPORT_IDS.subject)
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(200)
+            .setPlaceholder('e.g. Larkhall race day, or a member’s name')
+            .setRequired(false),
         ),
     );
+  }
+  return modal.addLabelComponents(
+    new LabelBuilder()
+      .setLabel('What is wrong?')
+      .setDescription('Only SDK staff see this. The person will not be told who reported them.')
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId(REPORT_IDS.details)
+          .setStyle(TextInputStyle.Paragraph)
+          .setMinLength(5)
+          .setMaxLength(1000)
+          .setPlaceholder('e.g. Rude messages to me in DMs since Saturday.')
+          .setRequired(true),
+      ),
+  );
 }
 
 /** Report case name, e.g. "Report Case #1". */
@@ -77,7 +106,7 @@ export function statusText(
   const by = info.handlerId ? ` by <@${info.handlerId}>` : '';
   switch (status) {
     case 'open':
-      return '🟡 Open';
+      return `🟡 Waiting to be claimed${info.ticketChannelId ? ` in <#${info.ticketChannelId}>` : ''}`;
     case 'taken':
       return `🔎 Being handled${by}${info.ticketChannelId ? ` in <#${info.ticketChannelId}>` : ''}`;
     case 'resolved':
@@ -98,8 +127,8 @@ export function logButtons(
     row.addComponents(
       new ButtonBuilder()
         .setCustomId(customId(REPORT_IDS.status, 'take', String(caseNumber)))
-        .setLabel('Take case')
-        .setEmoji('🔎')
+        .setLabel('Claim')
+        .setEmoji('✋')
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(customId(REPORT_IDS.status, 'close', String(caseNumber)))
@@ -119,26 +148,61 @@ export function logButtons(
 export function ticketButtons(
   caseNumber: number,
   hasVideo: boolean,
+  claimed = true,
 ): ActionRowBuilder<ButtonBuilder>[] {
   const id = String(caseNumber);
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (!claimed) {
+    row.addComponents(
       new ButtonBuilder()
-        .setCustomId(customId(REPORT_IDS.ticket, 'video', id))
-        .setLabel(hasVideo ? 'Video chat open' : 'Video chat')
-        .setEmoji('🎥')
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(hasVideo),
-      new ButtonBuilder()
-        .setCustomId(customId(REPORT_IDS.ticket, 'resolve', id))
-        .setLabel('Resolved')
-        .setEmoji('✅')
-        .setStyle(ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId(customId(REPORT_IDS.ticket, 'close', id))
-        .setLabel('Close without action')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger),
-    ),
-  ];
+        .setCustomId(customId(REPORT_IDS.ticket, 'claim', id))
+        .setLabel('Claim')
+        .setEmoji('✋')
+        .setStyle(ButtonStyle.Primary),
+    );
+  }
+  row.addComponents(
+    new ButtonBuilder()
+      .setCustomId(customId(REPORT_IDS.ticket, 'video', id))
+      .setLabel(hasVideo ? 'BSL video chat open' : 'BSL video chat')
+      .setEmoji('🎥')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(hasVideo),
+    new ButtonBuilder()
+      .setCustomId(customId(REPORT_IDS.ticket, 'resolve', id))
+      .setLabel('Resolved')
+      .setEmoji('✅')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(customId(REPORT_IDS.ticket, 'close', id))
+      .setLabel('Close without action')
+      .setEmoji('🔒')
+      .setStyle(ButtonStyle.Danger),
+  );
+  return [row];
+}
+
+/** The permanent panel in #report-an-issue. */
+export function buildReportPanel(): MessageCreateOptions {
+  const embed = new EmbedBuilder()
+    .setColor(COLOURS.brand)
+    .setTitle('📣 Report an Issue')
+    .setDescription(
+      'Something wrong, or worried about someone? Tell the SDK team **privately**.\n\n' +
+        '1. Press **Report an issue** and fill in the short form.\n' +
+        '2. A **private channel** opens for you and SDK staff only.\n' +
+        '3. Write in English, or press **BSL video chat** to sign face to face.\n\n' +
+        'The person you report will **not** see the channel or be told who reported them.\n' +
+        'You can also right-click a message or member → **Apps → Report**.\n\n' +
+        '**In danger right now?** Call **999**, or text **999** if you have registered for emergencySMS.',
+    )
+    .setFooter({ text: `${BOT_NAME} • ${SLOGAN}` });
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(customId(REPORT_IDS.panel, 'open'))
+      .setLabel('Report an issue')
+      .setEmoji('📣')
+      .setStyle(ButtonStyle.Danger),
+  );
+  return { embeds: [embed], components: [row] };
 }
