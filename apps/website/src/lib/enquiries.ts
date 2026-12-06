@@ -44,3 +44,17 @@ schema.index({ createdAt: -1 });
 
 export const Enquiry: Model<EnquiryDoc> =
   (mongoose.models.Enquiry as Model<EnquiryDoc> | undefined) ?? mongoose.model<EnquiryDoc>('Enquiry', schema);
+
+/* ── Private staff notes on a contact enquiry (never shown to the sender) ── */
+export interface EnquiryNoteDoc { _id: Types.ObjectId; enquiryId: string; authorAccountId: string; authorName: string; text: string; createdAt: Date }
+const noteSchema = new Schema<EnquiryNoteDoc>(
+  {
+    enquiryId: { type: String, required: true, index: true },
+    authorAccountId: { type: String, required: true },
+    authorName: { type: String, required: true, maxlength: 80 },
+    text: { type: String, required: true, maxlength: 2000 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'enquiry_notes' },
+);
+export const EnquiryNote: Model<EnquiryNoteDoc> =
+  (mongoose.models.EnquiryNote as Model<EnquiryNoteDoc> | undefined) ?? mongoose.model<EnquiryNoteDoc>('EnquiryNote', noteSchema);

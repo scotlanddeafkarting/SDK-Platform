@@ -68,3 +68,17 @@ export async function nextReference(): Promise<string> {
   const doc = await Seq.findOneAndUpdate({ _id: `sg-${year}` }, { $inc: { n: 1 } }, { upsert: true, new: true });
   return `SG-${year}-${String(doc.n).padStart(4, '0')}`;
 }
+
+/* ── Private case notes (actions taken, who was contacted). Safeguarding staff only. ── */
+export interface SafeguardingNoteDoc { _id: Types.ObjectId; reportId: string; authorAccountId: string; authorName: string; text: string; createdAt: Date }
+const noteSchema = new Schema<SafeguardingNoteDoc>(
+  {
+    reportId: { type: String, required: true, index: true },
+    authorAccountId: { type: String, required: true },
+    authorName: { type: String, required: true, maxlength: 80 },
+    text: { type: String, required: true, maxlength: 4000 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'safeguarding_notes' },
+);
+export const SafeguardingNote: Model<SafeguardingNoteDoc> =
+  (mongoose.models.SafeguardingNote as Model<SafeguardingNoteDoc> | undefined) ?? mongoose.model<SafeguardingNoteDoc>('SafeguardingNote', noteSchema);
