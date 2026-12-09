@@ -19,6 +19,8 @@ export interface AccountDoc {
   /** Set when staff mark the member Active. Expiry = paid + 1 year. */
   membershipPaidAt?: Date | null;
   membershipExpiresAt?: Date | null;
+  /** Staff dashboard layout (ordered). Null = default layout. */
+  dashboardWidgets?: { id: string; size: 'small' | 'wide' }[] | null;
   roles: string[];
   accountStatus: 'active' | 'locked';
   lastSignInAt?: Date | null;
@@ -49,6 +51,7 @@ const accountSchema = new Schema<AccountDoc>(
     membershipCategory: { type: String, default: null },
     membershipPaidAt: { type: Date, default: null },
     membershipExpiresAt: { type: Date, default: null },
+    dashboardWidgets: { type: [{ _id: false, id: { type: String, maxlength: 32 }, size: { type: String, enum: ['small', 'wide'] } }], default: undefined },
     roles: { type: [String], default: ['guest'] },
     accountStatus: { type: String, enum: ['active', 'locked'], default: 'active' },
     lastSignInAt: { type: Date, default: null },
