@@ -16,6 +16,9 @@ export interface AccountDoc {
   guildCheckedAt?: Date | null;
   membershipStatus: MembershipStatus;
   membershipCategory?: string | null;
+  /** Set when staff mark the member Active. Expiry = paid + 1 year. */
+  membershipPaidAt?: Date | null;
+  membershipExpiresAt?: Date | null;
   roles: string[];
   accountStatus: 'active' | 'locked';
   lastSignInAt?: Date | null;
@@ -44,6 +47,8 @@ const accountSchema = new Schema<AccountDoc>(
     guildCheckedAt: { type: Date, default: null },
     membershipStatus: { type: String, enum: MEMBERSHIP_STATUSES, default: 'guest' },
     membershipCategory: { type: String, default: null },
+    membershipPaidAt: { type: Date, default: null },
+    membershipExpiresAt: { type: Date, default: null },
     roles: { type: [String], default: ['guest'] },
     accountStatus: { type: String, enum: ['active', 'locked'], default: 'active' },
     lastSignInAt: { type: Date, default: null },

@@ -54,6 +54,14 @@ export async function changeMembershipStatus(formData: FormData): Promise<void> 
   const before = account.membershipStatus;
   if (before === input.status) return;
   account.membershipStatus = input.status;
+  // Becoming Active = payment confirmed: paid today, expires in 1 year.
+  if (input.status === 'active') {
+    const paid = new Date();
+    const expires = new Date(paid);
+    expires.setFullYear(expires.getFullYear() + 1);
+    account.membershipPaidAt = paid;
+    account.membershipExpiresAt = expires;
+  }
   await account.save();
   await audit({
     actorAccountId: actor.accountId,
@@ -61,7 +69,7 @@ export async function changeMembershipStatus(formData: FormData): Promise<void> 
     action: 'membership.status_changed',
     targetId: account.sdkMemberId,
     before,
-    after: input.status,
+    after: input.status === 'active' ? `active (expires ${account.membershipExpiresAt?.toISOString().slice(0, 10)})` : input.status,
   });
   revalidatePath('/staff', 'layout');
 }
