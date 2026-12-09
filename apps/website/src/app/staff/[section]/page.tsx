@@ -142,10 +142,6 @@ export default async function StaffSection({ params }: { params: Promise<{ secti
       return (<><PageTitle title={title}></PageTitle><Card><p className="text-slate-500">No confirmed records connected yet.</p></Card></>);
     case 'guardian':
       return (<><PageTitle title={title} intro="SDK Guardian — existing Discord security and moderation bot." /><ComingSoon text="Moderation records will appear here once SDK API exposes Guardian endpoints. No moderation or safeguarding data is shown in this prototype." /></>);
-    case 'hub':
-      return (<><PageTitle title={title} /><ComingSoon text="SDK HUB (community, onboarding and Discord role sync) is a planned future phase." /></>);
-    case 'karting':
-      return (<><PageTitle title={title} /><ComingSoon text="SDK Karting Management (drivers, results, championships, RaceFacer research) is a planned future phase." /></>);
     case 'platform': {
       const systems = await checkPlatform();
       return (

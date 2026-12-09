@@ -1,0 +1,66 @@
+import 'server-only';
+import mongoose, { Schema, type Model, type Types } from 'mongoose';
+import type { CurrentUser } from './auth/session';
+
+/** Announcements: written once, shown on the website News page, the Member Portal and (optionally) Discord. */
+export const ANN_AUDIENCES = ['everyone', 'members', 'staff'] as const;
+export type AnnAudience = (typeof ANN_AUDIENCES)[number];
+export const AUDIENCE_LABEL: Record<AnnAudience, string> = { everyone: 'Everyone (public)', members: 'Members only', staff: 'Staff only' };
+export const ANN_CATEGORIES = ['Announcements', 'Event Updates', 'Results', 'Media / Videos'] as const;
+export type AnnCategory = (typeof ANN_CATEGORIES)[number];
+
+export interface AnnouncementDoc {
+  _id: Types.ObjectId;
+  title: string;
+  body: string;
+  category: AnnCategory;
+  audience: AnnAudience;
+  toWebsite: boolean; // public News page (audience "everyone" only)
+  toPortal: boolean;
+  toDiscord: boolean;
+  bslVideoUrl?: string | null;
+  status: 'draft' | 'published';
+  publishAt?: Date | null; // set = scheduled until this time
+  featured: boolean;
+  author: string;
+  discordMessageId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+const schema = new Schema<AnnouncementDoc>(
+  {
+    title: { type: String, required: true, maxlength: 150 },
+    body: { type: String, required: true, maxlength: 8000 },
+    category: { type: String, enum: ANN_CATEGORIES, default: 'Announcements' },
+    audience: { type: String, enum: ANN_AUDIENCES, default: 'everyone' },
+    toWebsite: { type: Boolean, default: true },
+    toPortal: { type: Boolean, default: true },
+    toDiscord: { type: Boolean, default: false },
+    bslVideoUrl: { type: String, maxlength: 300, default: null },
+    status: { type: String, enum: ['draft', 'published'], default: 'draft', index: true },
+    publishAt: { type: Date, default: null },
+    featured: { type: Boolean, default: false },
+    author: { type: String, required: true, maxlength: 80 },
+    discordMessageId: { type: String, maxlength: 32, default: null },
+  },
+  { timestamps: true, collection: 'announcements' },
+);
+export const Announcement: Model<AnnouncementDoc> =
+  (mongoose.models.Announcement as Model<AnnouncementDoc> | undefined) ?? mongoose.model<AnnouncementDoc>('Announcement', schema);
+
+/** Published and past its scheduled time. */
+const liveFilter = () => ({ status: 'published' as const, $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }] });
+export const shownAt = (a: Pick<AnnouncementDoc, 'publishAt' | 'createdAt'>) => a.publishAt ?? a.createdAt;
+
+/** Public News page: everyone + website. */
+export async function publicNews() {
+  return Announcement.find({ ...liveFilter(), audience: 'everyone', toWebsite: true }).sort({ publishAt: -1, createdAt: -1 }).limit(100).lean();
+}
+
+/** Member Portal: what this person may see. */
+export async function portalAnnouncements(user: CurrentUser, limit = 20) {
+  const aud: AnnAudience[] = ['everyone'];
+  if (user.membershipStatus === 'active' || user.isStaff) aud.push('members');
+  if (user.isStaff) aud.push('staff');
+  return Announcement.find({ ...liveFilter(), toPortal: true, audience: { $in: aud } }).sort({ publishAt: -1, createdAt: -1 }).limit(limit).lean();
+}

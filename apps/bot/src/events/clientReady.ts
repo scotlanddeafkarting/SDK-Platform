@@ -3,6 +3,7 @@ import { isFeatureEnabled } from '../config/features.js';
 import { commandLabel, COMMANDS_HASH_KEY, syncCommands } from '../core/commands/commandSync.js';
 import { getBotSetting, setBotSetting } from '../core/database/models/BotSetting.js';
 import { startHeartbeat } from '../core/health/heartbeat.js';
+import { startRosterSnapshot } from '../core/health/roster.js';
 import { startupReport } from '../core/logging/startupReport.js';
 import { defineEvent } from '../core/types/Event.js';
 import {
@@ -30,6 +31,8 @@ export default defineEvent({
       version: ctx.version,
       logger: ctx.logger,
     });
+    // Member/role snapshot for the website staff overview.
+    startRosterSnapshot(client, { guildId: ctx.guild.guildId, logger: ctx.logger });
 
     // SDK Guardian is for SDK's server only. Leave any other server.
     for (const guild of client.guilds.cache.values()) {

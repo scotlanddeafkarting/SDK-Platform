@@ -4,6 +4,8 @@ import Image from 'next/image';
 import { AlertTriangle, CalendarDays, Flag, Trophy, UserRound, IdCard, TrendingUp, Users, ShieldCheck, Megaphone, Timer, Medal, ArrowRight, LockKeyhole } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { requireUser } from '@/lib/auth/session';
+import { connectDb } from '@/lib/db';
+import { portalAnnouncements, shownAt } from '@/lib/announcements';
 import { hasMemberAccess, isDeveloperPreview } from '@/lib/member-access';
 import { MEMBERSHIP_STATUS_LABELS } from '@/lib/rbac';
 import { StatusBadge } from '@/components/dashboard';
@@ -16,6 +18,8 @@ function Panel({title,icon:Icon,href,children,className=''}:{title:string;icon:L
 }
 export default async function PortalHome({searchParams}:{searchParams:Promise<{denied?:string}>}){
  const user=await requireUser(); const {denied}=await searchParams;
+ let anns: Awaited<ReturnType<typeof portalAnnouncements>> = [];
+ try { await connectDb(); anns = await portalAnnouncements(user, 3); } catch { /* optional */ }
  const active=hasMemberAccess(user);
  const practice=active?await listPractice(user.accountId):[];
  const latestPractice=practice.at(-1);
@@ -40,7 +44,7 @@ export default async function PortalHome({searchParams}:{searchParams:Promise<{d
  <div className="sdk-member-bottom-grid">
  <Panel title="Discipline / Status" icon={ShieldCheck} href="/portal/discipline"><p className="sdk-member-muted">Disciplinary records are not connected. Status cannot yet be confirmed.</p></Panel>
  <Panel title="Recent Results" icon={Flag} href="/portal/results"><p className="sdk-member-muted">Your verified race results will appear here when connected.</p></Panel>
- <Panel title="Announcements" icon={Megaphone} href="/portal/notifications"><p className="sdk-member-muted">No confirmed announcements available.</p></Panel>
+ <Panel title="Announcements" icon={Megaphone} href="/portal/notifications">{anns.length ? anns.map((a) => <div className="sdk-member-list-row" key={String(a._id)}><span><strong>{a.title}</strong><small className="block opacity-70">{new Date(shownAt(a)).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}</small></span></div>) : <p className="sdk-member-muted">No announcements yet.</p>}</Panel>
  </div></>}
  </div>;
 }

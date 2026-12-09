@@ -160,8 +160,6 @@ export const STAFF_SECTIONS = [
   { slug: 'announcements', label: 'Announcements', permission: 'announcements.manage', icon: 'Megaphone' },
   { slug: 'documents', label: 'Document Management', permission: 'documents.manage', icon: 'FileText' },
   { slug: 'guardian', label: 'SDK Guardian', permission: 'moderation.manage', icon: 'ShieldCheck' },
-  { slug: 'hub', label: 'SDK HUB', permission: 'platform.read', icon: 'Network' },
-  { slug: 'karting', label: 'SDK Karting Management', permission: 'platform.read', icon: 'Flag' },
   { slug: 'platform', label: 'SDK Platform', permission: 'platform.read', icon: 'Server' },
   { slug: 'audit', label: 'Audit Logs', permission: 'audit.read', icon: 'ScrollText' },
   { slug: 'settings', label: 'System Settings', permission: 'system.configure', icon: 'Settings' },
