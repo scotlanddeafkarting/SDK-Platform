@@ -29,14 +29,19 @@ async function snapshot(client: Client<true>, guildId: string): Promise<void> {
       joinedAt: m.joinedAt ?? null,
     }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
-  await db.collection<{ _id: string }>('bot_status').updateOne(
-    { _id: DOC_ID },
-    { $set: { updatedAt: new Date(), guildName: guild.name, total: members.length, members } },
-    { upsert: true },
-  );
+  await db
+    .collection<{ _id: string }>('bot_status')
+    .updateOne(
+      { _id: DOC_ID },
+      { $set: { updatedAt: new Date(), guildName: guild.name, total: members.length, members } },
+      { upsert: true },
+    );
 }
 
-export function startRosterSnapshot(client: Client<true>, opts: { guildId: string; logger: Logger }): void {
+export function startRosterSnapshot(
+  client: Client<true>,
+  opts: { guildId: string; logger: Logger },
+): void {
   const run = (): void => {
     snapshot(client, opts.guildId).catch((error: unknown) => {
       opts.logger.warn({ err: error }, 'Roster snapshot failed');
