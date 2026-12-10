@@ -1,11 +1,13 @@
 'use server';
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { audit } from '@/lib/audit';
 import { requirePermission } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { Account, Role } from '@/lib/models';
-import { MEMBERSHIP_STATUSES } from '@/lib/rbac';
+import { PERMISSIONS, MEMBERSHIP_STATUSES } from '@/lib/rbac';
+import { LOCKED_ROLES } from '@/lib/permission-labels';
 
 const roleInput = z.object({
   accountId: z.string().uuid(),
@@ -72,4 +74,28 @@ export async function changeMembershipStatus(formData: FormData): Promise<void> 
     after: input.status === 'active' ? `active (expires ${account.membershipExpiresAt?.toISOString().slice(0, 10)})` : input.status,
   });
   revalidatePath('/staff', 'layout');
+}
+
+const rolePermsInput = z.object({ roleKey: z.string().max(40), perms: z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length) });
+
+/** Edit what a role can do. Needs permissions.manage. Built-in roles are locked. Audited with what was added/removed. */
+export async function saveRolePermissions(formData: FormData): Promise<void> {
+  const actor = await requirePermission('permissions.manage');
+  const input = rolePermsInput.parse({ roleKey: formData.get('roleKey'), perms: formData.getAll('perms') });
+  if (LOCKED_ROLES.has(input.roleKey)) throw new Error('Built-in roles cannot be edited.');
+  if (input.perms.includes('permissions.manage')) throw new Error('Only the Platform Administrator role can give roles and permissions.');
+  await connectDb();
+  const role = await Role.findOne({ key: input.roleKey });
+  if (!role) throw new Error('Unknown role');
+  const before = [...role.permissions];
+  const after = [...new Set(input.perms)];
+  role.permissions = after;
+  await role.save();
+  await audit({
+    actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'role.permissions_changed', targetId: input.roleKey,
+    reason: `${role.name}: +${after.filter((p) => !before.includes(p)).join(', ') || 'none'} / -${before.filter((p) => !after.includes(p as never)).join(', ') || 'none'}`,
+    before, after,
+  });
+  revalidatePath('/staff', 'layout');
+  redirect(`/staff/roles?tab=roles&role=${encodeURIComponent(input.roleKey)}&msg=saved`);
 }
