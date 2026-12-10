@@ -1,7 +1,7 @@
 import 'server-only';
 import { connectDb } from './db';
 
-export interface RosterMember { discordId: string; username: string; displayName: string; roles: string[]; joinedAt: Date | null }
+export interface RosterMember { discordId: string; username: string; displayName: string; avatarUrl?: string; roles: string[]; joinedAt: Date | null }
 export interface Roster { updatedAt: Date; guildName: string; total: number; members: RosterMember[] }
 
 /** Discord member snapshot written by SDK Guardian every 5 min (bot_status/sdk-guardian-roster). */

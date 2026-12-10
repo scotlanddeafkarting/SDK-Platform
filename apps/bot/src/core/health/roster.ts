@@ -22,6 +22,7 @@ async function snapshot(client: Client<true>, guildId: string): Promise<void> {
       discordId: m.id,
       username: m.user.username,
       displayName: m.displayName,
+      avatarUrl: m.displayAvatarURL({ size: 128, extension: 'png' }),
       roles: m.roles.cache
         .filter((r) => r.id !== guild.id)
         .sort((a, b) => b.position - a.position)
