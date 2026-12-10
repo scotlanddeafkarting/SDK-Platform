@@ -1,8 +1,10 @@
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, Lock, RotateCcw } from 'lucide-react';
 import { Card, DataTable, PageTitle, StatusBadge } from '@/components/dashboard';
 import { audit } from '@/lib/audit';
-import { requirePermission } from '@/lib/auth/session';
+import { getCurrentUser, requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { KIND_LABEL, STATUS_LABEL, listReportCases } from '@/lib/discord-reports';
 import { namesFor } from '@/lib/guardian';
 import { resetNumbering } from './actions';
@@ -14,6 +16,11 @@ export const dynamic = 'force-dynamic';
 const fmt = (d: Date | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 export default async function DiscordReportsPage({ searchParams }: { searchParams: Promise<{ reset?: string; show?: string }> }) {
+  {
+    // Menu item is shared with another tab: send people to the tab they are allowed to open.
+    const me = await getCurrentUser();
+    if (me && !me.permissions.includes('safeguarding.read') && me.permissions.includes('moderation.manage')) redirect('/staff/guardian');
+  }
   const user = await requirePermission('safeguarding.read');
   const canManage = user.permissions.includes('safeguarding.manage');
   const { reset, show } = await searchParams;
@@ -34,6 +41,7 @@ export default async function DiscordReportsPage({ searchParams }: { searchParam
     <>
       <AutoRefresh seconds={15} />
       <PageTitle title="Discord Reports" intro="Reports from SDK Guardian (#report-an-issue, /report and Apps → Report). Open a case to read the conversation, reply, claim or close it." />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/reports', label: 'Reports', perm: 'safeguarding.read' }, { href: '/staff/guardian', label: 'Moderation cases', perm: 'moderation.manage' }])} current="/staff/reports" />
       <p className="mb-4 flex items-center gap-2 text-sm text-slate-500"><Lock className="h-4 w-4" aria-hidden="true" /> Safeguarding staff only. Every visit and action is recorded in the audit log.</p>
       {reset === 'done' && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 ring-1 ring-emerald-200">Numbering reset. The next report will be <strong>Report Case #1</strong>.</p>}
       {reset === 'blocked' && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">Numbering can only be reset when there are <strong>no reports left</strong>. Close and delete the old reports first, so case numbers never repeat.</p>}

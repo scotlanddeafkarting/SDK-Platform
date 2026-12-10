@@ -2,7 +2,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
 import { PageTitle, StatusBadge } from '@/components/dashboard';
-import { requirePermission } from '@/lib/auth/session';
+import { getCurrentUser, requirePermission } from '@/lib/auth/session';
+import { redirect } from 'next/navigation';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
+import { Account } from '@/lib/models';
+import { connectDb } from '@/lib/db';
+import { APPLICATION_STAGES } from '@/lib/membership';
 import { getMemberTiles, MEMBER_FILTERS } from '@/lib/member-tiles';
 import { MEMBERSHIP_STATUS_LABELS } from '@/lib/rbac';
 import { staffRemovePhoto, staffUploadPhoto } from './actions';
@@ -16,9 +21,14 @@ const Icon = ({ tone }: { tone: keyof typeof TONE }) => tone === 'green' ? <Chec
 const PHOTO_MSG: Record<string, string> = { saved: 'Photo updated.', removed: 'Photo removed — using the Discord picture again.', invalid: 'Please choose a JPG, PNG or WebP image under 2 MB.', noaccount: 'This person has no website account yet, so a photo can’t be saved.' };
 
 export default async function MemberManagement({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; photo?: string }> }) {
+  {
+    const me = await getCurrentUser();
+    if (me && !me.permissions.includes('members.read') && me.permissions.includes('members.approve')) redirect('/staff/members/applications');
+  }
   const user = await requirePermission('members.read');
   const canEdit = user.permissions.includes('members.update');
   const { f = '', q = '', photo } = await searchParams;
+  await connectDb();
   const { updatedAt, total, tiles } = await getMemberTiles();
   const query = q.trim().toLowerCase().slice(0, 64);
   const match = (t: (typeof tiles)[number]) => !query || `${t.displayName} ${t.username}`.toLowerCase().includes(query);
@@ -27,7 +37,8 @@ export default async function MemberManagement({ searchParams }: { searchParams:
   const href = (k: string) => { const p = new URLSearchParams(); if (k) p.set('f', k); if (q) p.set('q', q); const s = p.toString(); return s ? `/staff/members?${s}` : '/staff/members'; };
 
   return <>
-    <PageTitle title="Member Management" intro="Everyone in the SDK Discord server, with rules, membership and payment status." />
+    <PageTitle title="Members" intro="Everyone in the SDK Discord server, with rules, membership and payment status." />
+    <SectionTabs current="/staff/members" tabs={allowedTabs(user.permissions, [{ href: '/staff/members', label: 'Members List', perm: 'members.read' }, { href: '/staff/members/applications', label: 'Applications', perm: 'members.approve', badge: await Account.countDocuments({ membershipStatus: { $in: [...APPLICATION_STAGES] } }) }])} />
     <div className="flex flex-wrap items-end gap-3">
       <form method="get" className="w-full max-w-md" role="search">
         {f ? <input type="hidden" name="f" value={f} /> : null}

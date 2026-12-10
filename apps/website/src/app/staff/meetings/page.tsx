@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { CalendarDays, Eye, MapPin, Video } from 'lucide-react';
 import { PageTitle } from '@/components/dashboard';
 import { requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { connectDb } from '@/lib/db';
 import { MEETING_TYPE_LABEL, Meeting, quorumOf } from '@/lib/meetings';
 import { scheduleMeeting } from './actions';
@@ -25,7 +26,8 @@ export default async function MeetingsPage() {
 
   return (
     <>
-      <PageTitle title="Meetings & Minutes" intro="Plan board meetings, record attendance and approve minutes. Online meetings should use video so everyone can see signing clearly." />
+      <PageTitle title="Meetings & Decisions" intro="Plan board meetings, record attendance and approve minutes. Online meetings should use video so everyone can see signing clearly." />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/meetings', label: 'Meetings', perm: 'governance.read' }, { href: '/staff/voting', label: 'Votes & Decisions', perm: 'governance.read' }])} current="/staff/meetings" />
       <div className="flex flex-wrap items-start gap-5">
         <div className="min-w-0 flex-[999_1_560px] space-y-5">
           <section className="rounded-xl border-t-4 border-t-saltire bg-white p-6 shadow-sm ring-1 ring-slate-200">

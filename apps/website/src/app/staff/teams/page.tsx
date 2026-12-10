@@ -1,5 +1,6 @@
 import { PageTitle } from '@/components/dashboard';
 import { requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { connectDb } from '@/lib/db';
 import { Account } from '@/lib/models';
 import { DRIVER_GENDERS, Driver, eligibility, getEdkcSelection, type DriverGender } from '@/lib/karting';
@@ -13,7 +14,7 @@ const field = 'mt-1 block h-10 w-full rounded-md border px-2 text-sm';
 const LABEL: Record<DriverGender, string> = { men: 'Men’s Team', women: 'Women’s Team' };
 
 export default async function TeamsPage() {
-  await requirePermission('teams.manage');
+  const user = await requirePermission('teams.manage');
   await connectDb();
   const [sel, drivers] = await Promise.all([getEdkcSelection(), Driver.find({ active: true }).sort({ number: 1 }).lean()]);
   const accounts = new Map((await Account.find({ _id: { $in: drivers.map((d) => d.accountId).filter((x): x is string => typeof x === 'string') } }, { membershipStatus: 1 }).lean()).map((a) => [String(a._id), a.membershipStatus]));
@@ -22,7 +23,8 @@ export default async function TeamsPage() {
 
   return (
     <>
-      <PageTitle title="Team Management" intro={`${sel.name}: up to ${sel.limits.men} men and up to ${sel.limits.women} women represent Scotland. Limits are settings — change them below if SDK changes them.`} />
+      <PageTitle title="Drivers & Teams" intro={`${sel.name}: up to ${sel.limits.men} men and up to ${sel.limits.women} women represent Scotland. Limits are settings — change them below if SDK changes them.`} />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/drivers', label: 'Drivers', perm: 'races.manage' }, { href: '/staff/teams', label: 'Teams', perm: 'teams.manage' }])} current="/staff/teams" />
       <div className="grid gap-5 xl:grid-cols-2">
         {DRIVER_GENDERS.map((k) => {
           const chosen = sel.selected[k];

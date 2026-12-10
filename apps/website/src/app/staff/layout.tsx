@@ -5,6 +5,7 @@ import { connectDb } from '@/lib/db';
 import { Enquiry } from '@/lib/enquiries';
 import { SafeguardingReport } from '@/lib/safeguarding';
 import { countUnclaimed } from '@/lib/discord-reports';
+import { Account } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,14 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       const unclaimed = await countUnclaimed();
       const reports = nav.find((n) => n.href === '/staff/reports');
       if (reports && unclaimed > 0) Object.assign(reports, { badge: unclaimed });
+    } catch { /* optional */ }
+  }
+  if (user.permissions.includes('members.approve')) {
+    try {
+      await connectDb();
+      const n = await Account.countDocuments({ membershipStatus: { $in: ['application_submitted', 'under_review', 'awaiting_payment'] } });
+      const item = nav.find((x) => x.href === '/staff/members');
+      if (item && n > 0) Object.assign(item, { badge: n });
     } catch { /* optional */ }
   }
   return <DashboardShell user={user} mode="staff" nav={nav}>{children}</DashboardShell>;

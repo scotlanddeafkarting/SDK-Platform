@@ -1,8 +1,10 @@
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { isValidObjectId } from 'mongoose';
 import { Eye, Search } from 'lucide-react';
 import { PageTitle } from '@/components/dashboard';
-import { requirePermission } from '@/lib/auth/session';
+import { getCurrentUser, requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { connectDb } from '@/lib/db';
 import { CATEGORY_LABEL, Driver, eligibility, type DriverDoc } from '@/lib/karting';
 import { Account } from '@/lib/models';
@@ -35,6 +37,11 @@ function DriverForm({ d, accounts }: { d?: Partial<DriverDoc> & { _id?: unknown 
 }
 
 export default async function DriversPage({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; id?: string }> }) {
+  {
+    // Menu item is shared with another tab: send people to the tab they are allowed to open.
+    const me = await getCurrentUser();
+    if (me && !me.permissions.includes('races.manage') && me.permissions.includes('teams.manage')) redirect('/staff/teams');
+  }
   const user = await requirePermission('races.manage');
   const { f = '', q = '', id } = await searchParams;
   await connectDb();
@@ -59,7 +66,8 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle title="Driver Management" intro="Driver profiles, numbers, categories and eligibility. Membership status comes from the linked SDK account." />
+      <PageTitle title="Drivers & Teams" intro="Driver profiles, numbers, categories and eligibility. Membership status comes from the linked SDK account." />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/drivers', label: 'Drivers', perm: 'races.manage' }, { href: '/staff/teams', label: 'Teams', perm: 'teams.manage' }])} current="/staff/drivers" />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {([['Drivers', rows.length, 'text-ink'], ['Eligible to race', rows.filter((r) => r.e.ok).length, 'text-emerald-700'], ['Juniors', rows.filter((r) => r.d.category === 'junior').length, 'text-ink'], ['Need action', rows.filter((r) => !r.e.ok).length, 'text-amber-700']] as const).map(([l, n, tone]) => (
           <div key={l} className={card}><p className="text-xs font-bold uppercase text-slate-500">{l}</p><p className={`mt-1 text-3xl font-bold ${tone}`}>{n}</p></div>

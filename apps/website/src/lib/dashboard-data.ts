@@ -54,7 +54,7 @@ export async function loadWidgets(ids: string[], user: CurrentUser): Promise<Map
     },
     apps: async () => {
       const [sub, rev] = await Promise.all([Account.countDocuments({ membershipStatus: 'application_submitted' }), Account.countDocuments({ membershipStatus: 'under_review' })]);
-      return { value: String(sub + rev), lines: [{ text: `${sub} submitted`, tone: sub ? 'amber' : 'green' }, { text: `${rev} under review`, tone: rev ? 'amber' : 'green' }], href: '/staff/applications', linkLabel: 'Review' };
+      return { value: String(sub + rev), lines: [{ text: `${sub} submitted`, tone: sub ? 'amber' : 'green' }, { text: `${rev} under review`, tone: rev ? 'amber' : 'green' }], href: '/staff/members/applications', linkLabel: 'Review' };
     },
     enq: async () => {
       const filter = user.permissions.includes('safeguarding.read') ? { status: 'new' as const } : { status: 'new' as const, topic: { $ne: 'safeguarding' as const } };

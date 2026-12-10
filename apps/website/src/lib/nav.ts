@@ -23,5 +23,7 @@ export function staffNav(permissions: Permission[]) {
     href: s.slug ? `/staff/${s.slug}` : '/staff',
     label: s.label,
     icon: s.icon,
+    group: s.group as string,
+    also: 'also' in s ? [...s.also] : undefined,
   }));
 }

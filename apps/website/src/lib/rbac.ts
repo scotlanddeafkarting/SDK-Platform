@@ -137,31 +137,35 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
 ];
 
 /** Staff dashboard sections and the permission each one needs. */
+export const STAFF_GROUPS = ['', 'Members', 'Support & Safeguarding', 'Governance', 'Racing', 'Finance', 'Communications', 'System'] as const;
+export type StaffGroup = (typeof STAFF_GROUPS)[number];
+
+/**
+ * Staff menu. `permission` must be held; `anyOf` (if set) needs at least one more.
+ * `also` = other routes that belong to this item (tabs), so the menu highlights correctly.
+ * Every page still checks its own permission on the server.
+ */
 export const STAFF_SECTIONS = [
-  { slug: '', label: 'Overview', permission: 'staff.access', icon: 'LayoutDashboard' },
-  { slug: 'applications', label: 'Membership Applications', permission: 'members.approve', icon: 'ClipboardCheck' },
-  { slug: 'members', label: 'Member Management', permission: 'members.read', icon: 'Users' },
-  { slug: 'leadership', label: 'Leadership & Governance', permission: 'staff.access', anyOf: ['staff.manage', 'governance.read', 'website.manage'], icon: 'Landmark' },
-  { slug: 'roles', label: 'Roles & Permissions', permission: 'permissions.manage', icon: 'KeyRound' },
-  { slug: 'enquiries', label: 'Contact Enquiries', permission: 'members.read', icon: 'Mail' },
-  { slug: 'safeguarding', label: 'Safeguarding Reports', permission: 'safeguarding.read', icon: 'Shield' },
-  { slug: 'reports', label: 'Discord Reports', permission: 'safeguarding.read', icon: 'Flag' },
-  { slug: 'meetings', label: 'Meetings & Minutes', permission: 'meetings.manage', icon: 'NotebookPen' },
-  { slug: 'voting', label: 'Voting & Decisions', permission: 'governance.read', icon: 'Vote' },
-  { slug: 'events', label: 'Event Management', permission: 'events.update', icon: 'CalendarDays' },
-  { slug: 'drivers', label: 'Driver Management', permission: 'races.manage', icon: 'Gauge' },
-  { slug: 'teams', label: 'Team Management', permission: 'teams.manage', icon: 'Shield' },
-  { slug: 'championship', label: 'Championship Management', permission: 'championship.manage', icon: 'Trophy' },
-  { slug: 'finance', label: 'Financial Management', permission: 'finance.read', icon: 'PoundSterling' },
-  { slug: 'event-payments', label: 'Event Payments', permission: 'finance.events.read', icon: 'CreditCard' },
-  { slug: 'content', label: 'Website Content', permission: 'website.manage', icon: 'Globe' },
-  { slug: 'announcements', label: 'Announcements', permission: 'announcements.manage', icon: 'Megaphone' },
-  { slug: 'documents', label: 'Document Management', permission: 'documents.manage', icon: 'FileText' },
-  { slug: 'guardian', label: 'SDK Guardian', permission: 'moderation.manage', icon: 'ShieldCheck' },
-  { slug: 'platform', label: 'SDK Platform', permission: 'platform.read', icon: 'Server' },
-  { slug: 'audit', label: 'Audit Logs', permission: 'audit.read', icon: 'ScrollText' },
-  { slug: 'settings', label: 'System Settings', permission: 'system.configure', icon: 'Settings' },
-] as const satisfies readonly { slug: string; label: string; permission: Permission; anyOf?: readonly Permission[]; icon: string }[];
+  { slug: '', label: 'Dashboard', group: '', permission: 'staff.access', icon: 'LayoutDashboard' },
+  { slug: 'members', label: 'Members List', group: 'Members', permission: 'staff.access', anyOf: ['members.read', 'members.approve'], also: ['/staff/applications'], icon: 'Users' },
+  { slug: 'enquiries', label: 'Tickets', group: 'Support & Safeguarding', permission: 'members.read', icon: 'Mail' },
+  { slug: 'reports', label: 'Discord Reports', group: 'Support & Safeguarding', permission: 'staff.access', anyOf: ['safeguarding.read', 'moderation.manage'], also: ['/staff/guardian'], icon: 'Flag' },
+  { slug: 'safeguarding', label: 'Safeguarding Reports', group: 'Support & Safeguarding', permission: 'safeguarding.read', icon: 'Shield' },
+  { slug: 'leadership', label: 'Leadership & Governance', group: 'Governance', permission: 'staff.access', anyOf: ['staff.manage', 'governance.read', 'website.manage'], also: ['/staff/board', '/staff/management', '/staff/staff'], icon: 'Landmark' },
+  { slug: 'meetings', label: 'Meetings & Decisions', group: 'Governance', permission: 'governance.read', also: ['/staff/voting'], icon: 'NotebookPen' },
+  { slug: 'documents', label: 'Documents & Policies', group: 'Governance', permission: 'documents.manage', icon: 'FileText' },
+  { slug: 'events', label: 'Events', group: 'Racing', permission: 'events.update', icon: 'CalendarDays' },
+  { slug: 'drivers', label: 'Drivers & Teams', group: 'Racing', permission: 'staff.access', anyOf: ['races.manage', 'teams.manage'], also: ['/staff/teams'], icon: 'Gauge' },
+  { slug: 'championship', label: 'Championships', group: 'Racing', permission: 'championship.manage', icon: 'Trophy' },
+  { slug: 'finance', label: 'Finance Management', group: 'Finance', permission: 'finance.read', icon: 'PoundSterling' },
+  { slug: 'event-payments', label: 'Event Payments', group: 'Finance', permission: 'finance.events.read', icon: 'CreditCard' },
+  { slug: 'announcements', label: 'Announcements', group: 'Communications', permission: 'announcements.manage', icon: 'Megaphone' },
+  { slug: 'content', label: 'Website Content', group: 'Communications', permission: 'website.manage', icon: 'Globe' },
+  { slug: 'roles', label: 'Roles & Permissions', group: 'System', permission: 'permissions.manage', icon: 'KeyRound' },
+  { slug: 'platform', label: 'Platform Status', group: 'System', permission: 'platform.read', icon: 'Server' },
+  { slug: 'audit', label: 'Audit Log', group: 'System', permission: 'audit.read', icon: 'ScrollText' },
+  { slug: 'settings', label: 'Settings', group: 'System', permission: 'system.configure', icon: 'Settings' },
+] as const satisfies readonly { slug: string; label: string; group: StaffGroup; permission: Permission; anyOf?: readonly Permission[]; also?: readonly string[]; icon: string }[];
 
 export type StaffSlug = (typeof STAFF_SECTIONS)[number]['slug'];
 

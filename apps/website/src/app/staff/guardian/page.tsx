@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react';
 import { Card, DataTable, PageTitle, StatusBadge } from '@/components/dashboard';
 import { audit } from '@/lib/audit';
 import { requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { CASE_LABEL, CASE_TYPES, REPORT_LABEL, guardianStatus, listModCases, listReports, monthSummary, namesFor, searchMemberIds, type CaseType } from '@/lib/guardian';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +45,8 @@ export default async function GuardianPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageTitle title="SDK Guardian" intro="Read-only view of Guardian's moderation records. Take moderation actions in Discord with Guardian, not here." />
+      <PageTitle title="Discord Reports" intro="Read-only view of Guardian's moderation records. Take moderation actions in Discord with Guardian, not here." />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/reports', label: 'Reports', perm: 'safeguarding.read' }, { href: '/staff/guardian', label: 'Moderation cases', perm: 'moderation.manage' }])} current="/staff/guardian" />
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
         <StatusBadge status={status.online ? 'Online' : 'Offline'} />
         <span className="text-sm text-slate-600">{status.detail}{status.online && uptime(status.startedAt) ? ` · up ${uptime(status.startedAt)}` : ''}</span>

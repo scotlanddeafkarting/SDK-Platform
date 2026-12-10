@@ -1,5 +1,6 @@
 import { PageTitle } from '@/components/dashboard';
 import { requirePermission } from '@/lib/auth/session';
+import { SectionTabs, allowedTabs } from '@/components/SectionTabs';
 import { connectDb } from '@/lib/db';
 import { boardQuorum } from '@/lib/meetings';
 import { CHOICE_LABEL, RESULT_LABEL, VOTE_TYPE_LABEL, Vote, tally, type Choice } from '@/lib/votes';
@@ -28,7 +29,8 @@ export default async function VotingPage() {
 
   return (
     <>
-      <PageTitle title="Voting & Decisions" intro={`Formal votes and the decision record. Only trustees can vote on Board decisions; a trustee vote needs at least ${quorum} ballots.`} />
+      <PageTitle title="Meetings & Decisions" intro={`Formal votes and the decision record. Only trustees can vote on Board decisions; a trustee vote needs at least ${quorum} ballots.`} />
+      <SectionTabs tabs={allowedTabs(user.permissions, [{ href: '/staff/meetings', label: 'Meetings', perm: 'governance.read' }, { href: '/staff/voting', label: 'Votes & Decisions', perm: 'governance.read' }])} current="/staff/voting" />
       <div className="flex flex-wrap items-start gap-5">
         <div className="min-w-0 flex-[999_1_560px] space-y-5">
           {open.length === 0 && <section className={card}><p className="text-slate-600">No open votes.</p></section>}
