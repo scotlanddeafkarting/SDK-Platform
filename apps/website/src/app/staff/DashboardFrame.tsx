@@ -4,7 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { LayoutItem } from '@/lib/dashboard-widgets';
 import { DashboardCustomiser } from './DashboardCustomiser';
 
-export function DashboardFrame({ options, layout, children }: { options: { id: string; title: string; permission: string; allowed: boolean }[]; layout: LayoutItem[]; children: React.ReactNode }) {
+export function DashboardFrame({ options, layout, children, saveDashboard, resetDashboard, lockedHint }: { options: { id: string; title: string; permission: string; allowed: boolean }[]; layout: LayoutItem[]; children: React.ReactNode; saveDashboard: (json: string) => Promise<void>; resetDashboard: () => Promise<void>; lockedHint?: string }) {
   const [editing, setEditing] = useState(false);
   return <>
     <div className="mb-4 flex justify-end">
@@ -12,7 +12,7 @@ export function DashboardFrame({ options, layout, children }: { options: { id: s
         <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{editing ? 'Close' : 'Customise'}
       </button>
     </div>
-    {editing ? <DashboardCustomiser key={JSON.stringify(layout)} options={options} layout={layout} onDone={() => setEditing(false)} /> : null}
+    {editing ? <DashboardCustomiser key={JSON.stringify(layout)} options={options} layout={layout} onDone={() => setEditing(false)} saveDashboard={saveDashboard} resetDashboard={resetDashboard} lockedHint={lockedHint} /> : null}
     {children}
   </>;
 }

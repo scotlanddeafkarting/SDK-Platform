@@ -2,12 +2,11 @@
 import { useState, useTransition } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { LayoutItem, WidgetSize } from '@/lib/dashboard-widgets';
-import { resetDashboard, saveDashboard } from './dashboard-actions';
 
 interface Option { id: string; title: string; permission: string; allowed: boolean }
 
 /** Customise panel: on/off, Small/Wide, move up/down. Buttons (not drag) so it works with a keyboard. */
-export function DashboardCustomiser({ options, layout, onDone }: { options: Option[]; layout: LayoutItem[]; onDone?: () => void }) {
+export function DashboardCustomiser({ options, layout, onDone, saveDashboard, resetDashboard, lockedHint = 'Greyed widgets need a permission you don’t have.' }: { options: Option[]; layout: LayoutItem[]; onDone?: () => void; saveDashboard: (json: string) => Promise<void>; resetDashboard: () => Promise<void>; lockedHint?: string }) {
   const [items, setItems] = useState<LayoutItem[]>(layout);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState('');
@@ -27,7 +26,7 @@ export function DashboardCustomiser({ options, layout, onDone }: { options: Opti
           <button type="button" disabled={pending} onClick={() => start(async () => { await saveDashboard(JSON.stringify(items)); setMsg('Layout saved.'); onDone?.(); })} className="h-10 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark">{pending ? 'Saving…' : 'Save layout'}</button>
         </div>
       </div>
-      <p className="mt-2 text-sm text-slate-500">Turn widgets on or off, choose Small or Wide, and move them with the arrows. Saved to your account. Greyed widgets need a permission you don&apos;t have.</p>
+      <p className="mt-2 text-sm text-slate-500">Turn widgets on or off, choose Small or Wide, and move them with the arrows. Saved to your account. {lockedHint}</p>
       <p role="status" aria-live="polite" className="mt-1 text-sm font-semibold text-emerald-700">{msg}</p>
       <ol className="mt-3 space-y-2">
         {ordered.map((o) => {
@@ -35,7 +34,7 @@ export function DashboardCustomiser({ options, layout, onDone }: { options: Opti
           return <li key={o.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 ring-1 ring-slate-200 ${o.allowed ? '' : 'opacity-50'}`}>
             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
               <input type="checkbox" className="h-5 w-5" checked={isOn} disabled={!o.allowed} onChange={() => flip(o.id)} />
-              <span><span className="block font-semibold text-ink">{o.title}</span><span className="block text-xs text-slate-500">{o.allowed ? (o.permission === 'staff.access' ? 'All staff' : `Permission: ${o.permission}`) : `Needs ${o.permission}`}</span></span>
+              <span><span className="block font-semibold text-ink">{o.title}</span><span className="block text-xs text-slate-500">{o.allowed ? o.permission : `Needs: ${o.permission}`}</span></span>
             </label>
             {o.allowed ? <div className="flex items-center gap-1.5">
               <button type="button" aria-pressed={isOn && sz === 'small'} onClick={() => size(o.id, 'small')} className={btn(isOn && sz === 'small')}>Small</button>

@@ -7,6 +7,7 @@ import { cleanLayout, WIDGETS, type LayoutItem } from '@/lib/dashboard-widgets';
 import { connectDb } from '@/lib/db';
 import { Account } from '@/lib/models';
 import { DashboardFrame } from './DashboardFrame';
+import { resetDashboard, saveDashboard } from './dashboard-actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export default async function StaffDashboard() {
   const acc = await Account.findOne({ sdkAccountId: user.accountId }, { dashboardWidgets: 1 }).lean();
   const layout: LayoutItem[] = cleanLayout(acc?.dashboardWidgets ?? null, user.permissions);
   const views = await loadWidgets(layout.map((l) => l.id), user);
-  const options = WIDGETS.map((w) => ({ id: w.id, title: w.title, permission: w.permission, allowed: user.permissions.includes(w.permission) }));
+  const options = WIDGETS.map((w) => ({ id: w.id, title: w.title, permission: w.permission === 'staff.access' ? 'All staff' : `Permission: ${w.permission}`, allowed: user.permissions.includes(w.permission) }));
 
   return <>
     <div className="relative isolate overflow-hidden rounded-2xl border border-sky-700/60 bg-[#0b192a] px-6 py-8 sm:px-8">
@@ -36,7 +37,7 @@ export default async function StaffDashboard() {
         {label:'Board voting',hint:'Meetings & decisions',href:'/staff/voting',icon:Vote,allowed:user.permissions.includes('governance.read')}
       ].filter(a=>a.allowed).map(({label,hint,href,icon:ActionIcon})=><Link key={href} href={href} className="flex items-center gap-3 rounded-xl border border-[#294661] bg-[#0c1b2e] p-4 transition-colors hover:border-sky-500"><div className="rounded-lg bg-sky-900/40 p-3 text-sky-300"><ActionIcon className="h-5 w-5" aria-hidden="true"/></div><div className="min-w-0 flex-1"><p className="font-bold text-white">{label}</p><p className="text-xs text-slate-500">{hint}</p></div><ArrowUpRight className="h-4 w-4 text-sky-300" aria-hidden="true"/></Link>)}
     </div>
-    <DashboardFrame options={options} layout={layout}>
+    <DashboardFrame options={options} layout={layout} saveDashboard={saveDashboard} resetDashboard={resetDashboard}>
       {layout.length === 0 ? <p className="text-sm text-slate-500">No widgets turned on. Press Customise to add some.</p> : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {layout.map(({ id, size }) => {

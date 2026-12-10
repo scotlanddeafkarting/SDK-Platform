@@ -12,6 +12,14 @@ import { requireUser } from '@/lib/auth/session';
 import { hasMemberAccess, isDeveloperPreview } from '@/lib/member-access';
 
 import { MEMBERSHIP_STATUS_LABELS } from '@/lib/rbac';
+import { SectionTabs } from '@/components/SectionTabs';
+
+const TAB_SETS: Record<string, { href: string; label: string }[]> = {
+  membership: [{ href: '/portal/membership', label: 'Membership' }, { href: '/portal/card', label: 'Digital Card' }, { href: '/portal/discipline', label: 'Status' }],
+  events: [{ href: '/portal/events', label: 'Upcoming Events' }, { href: '/portal/registration', label: 'Race Registration' }],
+  results: [{ href: '/portal/results', label: 'Race Results' }, { href: '/portal/statistics', label: 'Statistics' }],
+};
+const TAB_OF: Record<string, string> = { membership: 'membership', card: 'membership', discipline: 'membership', events: 'events', registration: 'events', results: 'results', statistics: 'results' };
 
 export default async function PortalSection({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{practice?:string;photo?:string}> }) {
   const { section } = await params;
@@ -19,6 +27,9 @@ export default async function PortalSection({ params, searchParams }: { params: 
   const status = MEMBERSHIP_STATUS_LABELS[user.membershipStatus];
   const active = hasMemberAccess(user);
   if (!active && !['profile','membership','settings'].includes(section)) redirect('/portal?denied=1');
+
+  const tabSet = TAB_OF[section];
+  const tabs = tabSet ? <SectionTabs current={`/portal/${section}`} tabs={active ? TAB_SETS[tabSet]! : TAB_SETS[tabSet]!.filter((t) => t.href === '/portal/membership')} /> : null;
 
   switch (section) {
     case 'profile':
@@ -48,6 +59,7 @@ export default async function PortalSection({ params, searchParams }: { params: 
       return (
         <>
           <PageTitle title="My Membership" />
+          {tabs}
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Status">
               <p className="mb-4"><StatusBadge status={status} /></p>
@@ -69,7 +81,8 @@ export default async function PortalSection({ params, searchParams }: { params: 
     case 'card':
       return (
         <>
-          <PageTitle title="Digital Membership Card" />
+          <PageTitle title="My Membership" />
+          {tabs}
           <DigitalMembershipCard user={user}/>
         </>
       );
@@ -77,7 +90,8 @@ export default async function PortalSection({ params, searchParams }: { params: 
     case 'registration':
       return (
         <>
-          <PageTitle title={section === 'events' ? 'Upcoming Events' : 'Race Registration'}></PageTitle>
+          <PageTitle title="Events & Bookings"></PageTitle>
+          {tabs}
           <Card>
             <p className="text-slate-500">No confirmed events available yet.</p>
           </Card>
@@ -87,16 +101,18 @@ export default async function PortalSection({ params, searchParams }: { params: 
     case 'results':
       return (
         <>
-          <PageTitle title="My Race Results"></PageTitle>
+          <PageTitle title="Results & Statistics"></PageTitle>
+          {tabs}
           <Card><p className="text-slate-500">No verified race results available yet.</p></Card>
         </>
       );
     case 'discipline':
-      return <><PageTitle title="Discipline & Status"/><Card title="Personal disciplinary records"><ComingSoon text="Disciplinary records are not connected. Your status cannot yet be confirmed."/></Card></>;
+      return <><PageTitle title="My Membership"/>{tabs}<Card title="Personal disciplinary records"><ComingSoon text="Disciplinary records are not connected. Your status cannot yet be confirmed."/></Card></>;
     case 'statistics':
       return (
         <>
-          <PageTitle title="My Statistics"></PageTitle>
+          <PageTitle title="Results & Statistics"></PageTitle>
+          {tabs}
           <PersonalPractice user={user} message={(await searchParams).practice}/>
           <h2 className="mb-3 text-lg font-bold">Official race statistics</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

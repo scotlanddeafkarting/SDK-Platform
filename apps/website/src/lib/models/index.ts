@@ -21,6 +21,8 @@ export interface AccountDoc {
   membershipExpiresAt?: Date | null;
   /** Staff dashboard layout (ordered). Null = default layout. */
   dashboardWidgets?: { id: string; size: 'small' | 'wide' }[] | null;
+  /** Member portal dashboard layout (ordered). Null = default layout. */
+  memberWidgets?: { id: string; size: 'small' | 'wide' }[] | null;
   roles: string[];
   accountStatus: 'active' | 'locked';
   lastSignInAt?: Date | null;
@@ -52,6 +54,7 @@ const accountSchema = new Schema<AccountDoc>(
     membershipPaidAt: { type: Date, default: null },
     membershipExpiresAt: { type: Date, default: null },
     dashboardWidgets: { type: [{ _id: false, id: { type: String, maxlength: 32 }, size: { type: String, enum: ['small', 'wide'] } }], default: undefined },
+    memberWidgets: { type: [{ _id: false, id: { type: String, maxlength: 32 }, size: { type: String, enum: ['small', 'wide'] } }], default: undefined },
     roles: { type: [String], default: ['guest'] },
     accountStatus: { type: String, enum: ['active', 'locked'], default: 'active' },
     lastSignInAt: { type: Date, default: null },
