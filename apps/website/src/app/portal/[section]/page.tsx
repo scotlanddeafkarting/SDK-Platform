@@ -3,13 +3,12 @@ import { ProfilePhotoEditor } from '@/components/ProfilePhotoEditor';
 import Image from 'next/image';
 import { notFound, redirect } from 'next/navigation';
 import { PersonalPractice } from '@/components/PersonalPractice';
-import { CheckCircle2, FileText, Gauge, Medal, Timer, Trophy } from 'lucide-react';
-import { Card, ComingSoon, DataTable, PageTitle, Stat, StatusBadge } from '@/components/dashboard';
+import { CheckCircle2, Gauge, Medal, Timer, Trophy } from 'lucide-react';
+import { Card, ComingSoon, PageTitle, Stat, StatusBadge } from '@/components/dashboard';
 
 
-import { formatDate } from '@/components/ui';
 import { requireUser } from '@/lib/auth/session';
-import { hasMemberAccess, isDeveloperPreview } from '@/lib/member-access';
+import { hasMemberAccess } from '@/lib/member-access';
 
 import { MEMBERSHIP_STATUS_LABELS } from '@/lib/rbac';
 import { SectionTabs } from '@/components/SectionTabs';

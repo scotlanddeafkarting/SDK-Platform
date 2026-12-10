@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { UserRound, Users, ArrowRight, X, ChevronLeft, ChevronRight, ShieldCheck, Flag, Mail, ClipboardList } from 'lucide-react';
+import { UserRound, Users, ArrowRight, X, ChevronLeft, ChevronRight, Flag, Mail, ClipboardList } from 'lucide-react';
 import type { ManagementCard } from '@/lib/management';
 
 type Group = { key: string; label: string; intro: string };

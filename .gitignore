@@ -15,3 +15,7 @@ coverage/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local backups and scratch output (keep out of git)
+backups/
+Claude outputs/

@@ -1,6 +1,6 @@
 import { DashboardShell } from '@/components/DashboardShell';
 import { requireUser } from '@/lib/auth/session';
-import { hasMemberAccess, isDeveloperPreview } from '@/lib/member-access';
+import { hasMemberAccess } from '@/lib/member-access';
 import { GUEST_PORTAL, MEMBER_NAV } from '@/lib/nav';
 
 export const dynamic = 'force-dynamic';
