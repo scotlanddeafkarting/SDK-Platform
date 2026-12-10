@@ -19,6 +19,7 @@ export function ensureDefaultRoles(): Promise<void> {
       );
       await applyRoleMigrations();
       await applySafeguardingMigration();
+      await applyAuditManageMigration();
     })().catch((err: unknown) => {
       g.sdkRolesSeeded = undefined;
       throw err;
@@ -64,4 +65,13 @@ export async function permissionsForRoles(roleKeys: string[]): Promise<Set<Permi
 export async function listRoles() {
   await ensureDefaultRoles();
   return Role.find({}).sort({ category: 1, name: 1 }).lean();
+}
+
+/** Clearing old audit entries is a Platform Administrator task (approved 10 Dec 2026). */
+async function applyAuditManageMigration(): Promise<void> {
+  const id = 'rbac-audit-manage-v1';
+  if (await SeedMarker.exists({ _id: id })) return;
+  await Role.updateOne({ key: 'platform_admin' }, { $addToSet: { permissions: 'audit.manage' } });
+  await SeedMarker.create({ _id: id, at: new Date() });
+  await audit({ actorAccountId: 'system', action: 'role.migration', targetId: id, reason: 'Platform Administrator +audit.manage (clear old audit entries)' });
 }

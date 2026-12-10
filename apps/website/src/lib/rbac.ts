@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   'moderation.manage',
   'platform.read',
   'audit.read',
+  'audit.manage',
   'system.configure',
 ] as const;
 
