@@ -31,11 +31,31 @@ export default defineComponent({
     if (!result.ok) throw new ValidationError(result.error);
 
     const member = interaction.member;
+    const rulesChannel = findChannel(ctx.guild, 'sdkRules');
+    const nextStep =
+      rulesChannel === ''
+        ? 'Next: agree to the rules.'
+        : `Next: go to <#${rulesChannel}> and press **I have read and agree**.`;
+
+    // Server owner / roles above the bot: Discord won't let the bot rename them.
+    // Don't block onboarding — mark the name step done and ask them to rename themselves.
     if (member.guild.ownerId === member.id || !member.manageable) {
-      throw new ValidationError(
-        'I cannot change your name because your role is higher than mine. ' +
-          'Please change your server nickname yourself.',
-      );
+      await markNameSet(member.id);
+      nameCooldowns.record(member.id, COOLDOWN_KEY);
+      ctx.logger.info({ userId: member.id }, 'Name step skipped (role above bot)');
+      await interaction.reply({
+        embeds: [
+          createEmbed('warning', {
+            title: 'Please change your nickname yourself',
+            description:
+              `Your role is higher than mine, so I cannot change your name.\n` +
+              `Please set your server nickname to **${result.nickname}** yourself ` +
+              `(right-click your name → Edit Server Profile).\n\n${nextStep}`,
+          }),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
     }
 
     await member.setNickname(result.nickname, 'Set your name (SDK Guardian)');
@@ -43,7 +63,6 @@ export default defineComponent({
     nameCooldowns.record(member.id, COOLDOWN_KEY);
     ctx.logger.info({ userId: member.id }, 'Nickname set');
 
-    const rulesChannel = findChannel(ctx.guild, 'sdkRules');
     await interaction.reply({
       embeds: [
         createEmbed('success', {
@@ -53,9 +72,7 @@ export default defineComponent({
             (result.shortened
               ? `Your name was shortened to fit Discord's 32-character limit.\n\n`
               : '') +
-            (rulesChannel === ''
-              ? 'Next: agree to the rules.'
-              : `Next: go to <#${rulesChannel}> and press **I have read and agree**.`),
+            nextStep,
         }),
       ],
       flags: MessageFlags.Ephemeral,
