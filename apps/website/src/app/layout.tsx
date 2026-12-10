@@ -12,7 +12,7 @@ export const viewport: Viewport = { themeColor: '#0B1628' };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // suppressHydrationWarning: browser extensions add attributes to <html> (e.g. crxlauncher). Only affects this one tag.
-    <html lang="en-GB" suppressHydrationWarning>
+    <html lang="en-GB" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <a href="#main" className="skip-link">Skip to main content</a>
         {children}
