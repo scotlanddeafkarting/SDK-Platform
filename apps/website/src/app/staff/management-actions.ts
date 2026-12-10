@@ -22,7 +22,7 @@ const profileInput = z.object({
 
 function refresh() {
   revalidatePath('/team');
-  revalidatePath('/staff/management');
+  revalidatePath('/staff/leadership');
 }
 
 /** Save one profile (text + optional new photo). Needs website.manage. Audited. */

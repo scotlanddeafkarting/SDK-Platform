@@ -141,13 +141,11 @@ export const STAFF_SECTIONS = [
   { slug: '', label: 'Overview', permission: 'staff.access', icon: 'LayoutDashboard' },
   { slug: 'applications', label: 'Membership Applications', permission: 'members.approve', icon: 'ClipboardCheck' },
   { slug: 'members', label: 'Member Management', permission: 'members.read', icon: 'Users' },
-  { slug: 'staff', label: 'Staff Management', permission: 'staff.manage', icon: 'UserCog' },
+  { slug: 'leadership', label: 'Leadership & Governance', permission: 'staff.access', anyOf: ['staff.manage', 'governance.read', 'website.manage'], icon: 'Landmark' },
   { slug: 'roles', label: 'Roles & Permissions', permission: 'permissions.manage', icon: 'KeyRound' },
   { slug: 'enquiries', label: 'Contact Enquiries', permission: 'members.read', icon: 'Mail' },
   { slug: 'safeguarding', label: 'Safeguarding Reports', permission: 'safeguarding.read', icon: 'Shield' },
   { slug: 'reports', label: 'Discord Reports', permission: 'safeguarding.read', icon: 'Flag' },
-  { slug: 'management', label: 'Management Profiles', permission: 'website.manage', icon: 'Contact' },
-  { slug: 'board', label: 'Board of Trustees', permission: 'governance.read', icon: 'Landmark' },
   { slug: 'meetings', label: 'Meetings & Minutes', permission: 'meetings.manage', icon: 'NotebookPen' },
   { slug: 'voting', label: 'Voting & Decisions', permission: 'governance.read', icon: 'Vote' },
   { slug: 'events', label: 'Event Management', permission: 'events.update', icon: 'CalendarDays' },
@@ -163,7 +161,7 @@ export const STAFF_SECTIONS = [
   { slug: 'platform', label: 'SDK Platform', permission: 'platform.read', icon: 'Server' },
   { slug: 'audit', label: 'Audit Logs', permission: 'audit.read', icon: 'ScrollText' },
   { slug: 'settings', label: 'System Settings', permission: 'system.configure', icon: 'Settings' },
-] as const satisfies readonly { slug: string; label: string; permission: Permission; icon: string }[];
+] as const satisfies readonly { slug: string; label: string; permission: Permission; anyOf?: readonly Permission[]; icon: string }[];
 
 export type StaffSlug = (typeof STAFF_SECTIONS)[number]['slug'];
 

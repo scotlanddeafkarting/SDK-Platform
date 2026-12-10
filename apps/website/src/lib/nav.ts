@@ -19,7 +19,7 @@ export const MEMBER_NAV = [
 ];
 
 export function staffNav(permissions: Permission[]) {
-  return STAFF_SECTIONS.filter((s) => permissions.includes(s.permission)).map((s) => ({
+  return STAFF_SECTIONS.filter((s) => permissions.includes(s.permission) && (!('anyOf' in s) || s.anyOf.some((p) => permissions.includes(p)))).map((s) => ({
     href: s.slug ? `/staff/${s.slug}` : '/staff',
     label: s.label,
     icon: s.icon,

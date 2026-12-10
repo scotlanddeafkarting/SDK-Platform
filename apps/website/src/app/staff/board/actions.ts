@@ -32,7 +32,7 @@ export async function saveTrusteeRecord(formData: FormData): Promise<void> {
     before: before ? { pvg: before.pvgStatus, training: before.trainingStatus, coi: before.coiStatus } : null,
     after: { pvg: set.pvgStatus, training: set.trainingStatus, coi: set.coiStatus },
   });
-  revalidatePath('/staff/board');
+  revalidatePath('/staff/leadership');
 }
 
 export async function addBoardTask(formData: FormData): Promise<void> {
@@ -41,7 +41,7 @@ export async function addBoardTask(formData: FormData): Promise<void> {
   await connectDb();
   const task = await BoardTask.create(d);
   await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'board.task_added', targetId: String(task._id), after: d.title });
-  revalidatePath('/staff/board');
+  revalidatePath('/staff/leadership');
 }
 
 export async function setBoardTaskStatus(formData: FormData): Promise<void> {
@@ -54,7 +54,7 @@ export async function setBoardTaskStatus(formData: FormData): Promise<void> {
   task.status = status;
   await task.save();
   await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'board.task_status_changed', targetId: id, before, after: status, reason: task.title });
-  revalidatePath('/staff/board');
+  revalidatePath('/staff/leadership');
 }
 
 export async function deleteBoardTask(formData: FormData): Promise<void> {
@@ -63,5 +63,5 @@ export async function deleteBoardTask(formData: FormData): Promise<void> {
   await connectDb();
   const task = await BoardTask.findByIdAndDelete(id).lean();
   if (task) await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'board.task_deleted', targetId: id, before: task.title });
-  revalidatePath('/staff/board');
+  revalidatePath('/staff/leadership');
 }

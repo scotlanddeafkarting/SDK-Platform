@@ -17,9 +17,17 @@ export const PVG_LABEL: Record<PvgStatus, string> = { not_recorded: 'Not recorde
 export const TRAINING_LABEL: Record<TrainingStatus, string> = { needed: 'Needed', booked: 'Booked', done: 'Done' };
 export const COI_LABEL: Record<CoiStatus, string> = { due: 'Due', declared: 'Declared' };
 
+export const COC_STATUSES = ['not_signed', 'signed'] as const;
+export type CocStatus = (typeof COC_STATUSES)[number];
+
+/** One record per position (any group — trustees, officers, racing). Name kept for compatibility. */
 export interface TrusteeRecordDoc {
   _id: Types.ObjectId;
   profileId: string; // ManagementProfile _id
+  accountId?: string | null; // linked SDK account (sdkAccountId)
+  pvgRequired: boolean;
+  cocStatus: CocStatus;
+  cocDate?: Date | null;
   appointedAt?: Date | null;
   termEndsAt?: Date | null;
   pvgStatus: PvgStatus;
@@ -37,6 +45,10 @@ export interface TrusteeRecordDoc {
 const recordSchema = new Schema<TrusteeRecordDoc>(
   {
     profileId: { type: String, required: true, unique: true },
+    accountId: { type: String, default: null, index: true },
+    pvgRequired: { type: Boolean, default: true },
+    cocStatus: { type: String, enum: COC_STATUSES, default: 'not_signed' },
+    cocDate: { type: Date, default: null },
     appointedAt: { type: Date, default: null },
     termEndsAt: { type: Date, default: null },
     pvgStatus: { type: String, enum: PVG_STATUSES, default: 'not_recorded' },
