@@ -4,7 +4,7 @@ import { connectDb } from './db';
 import { countUnclaimed } from './discord-reports';
 import { Enquiry } from './enquiries';
 import { currentFinancialYear, summary } from './finance/reports';
-import { KartEvent } from './karting';
+import { KartEvent, Championship } from './karting';
 import { getMemberTiles } from './member-tiles';
 import { Meeting } from './meetings';
 import { Account } from './models';
@@ -15,7 +15,7 @@ import { Vote } from './votes';
 import { Announcement } from './announcements';
 
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'grey';
-export interface WidgetView { value?: string; lines: { text: string; tone: Tone }[]; href?: string; linkLabel?: string }
+export interface WidgetView { membership?: {members:number;guests:number;other:number}; value?: string; lines: { text: string; tone: Tone }[]; href?: string; linkLabel?: string }
 
 const day = (d: Date) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' });
 const gbp = (p: number) => `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -45,7 +45,7 @@ export async function loadWidgets(ids: string[], user: CurrentUser): Promise<Map
       const { tiles, total, updatedAt } = await tilesP!;
       if (!updatedAt) return { value: '—', lines: [{ text: 'No SDK Guardian snapshot yet', tone: 'amber' }] };
       const m = tiles.filter((t) => t.kind === 'SDK Member').length; const g = tiles.filter((t) => t.kind === 'Guest').length;
-      return { value: String(m), lines: [{ text: `${m} SDK Members · ${g} Guests`, tone: 'blue' }, { text: `${total} on Discord`, tone: 'grey' }], href: '/staff/members', linkLabel: 'Members' };
+      return { membership: {members:m,guests:g,other:Math.max(0,total-m-g)}, value: String(m), lines: [{ text: `${m} SDK Members · ${g} Guests`, tone: 'blue' }, { text: `${total} on Discord`, tone: 'grey' }], href: '/staff/members', linkLabel: 'Members' };
     },
     renew: async () => {
       const { tiles } = await tilesP!;
@@ -74,9 +74,17 @@ export async function loadWidgets(ids: string[], user: CurrentUser): Promise<Map
       const ok = g?.status === 'connected';
       return { value: ok ? 'Online' : 'Offline', lines: [{ text: g?.detail ?? 'Not checked', tone: ok ? 'green' : 'red' }], href: '/staff/platform', linkLabel: 'Status' };
     },
+    championships: async () => {
+      const rows = await Championship.find().sort({season:-1}).limit(6).lean();
+      return {value:String(rows.length),lines:rows.length?rows.map(c=>({text:`${c.season} · ${c.name} · ${c.rounds.filter(r=>r.status==='published').length}/${c.rounds.length} rounds published`,tone:'blue' as const})):[{text:'No championships configured yet',tone:'grey'}],href:'/staff/championship',linkLabel:'Championships'};
+    },
+    calendar: async () => {
+      const rows = await Meeting.find({startsAt:{$gte:new Date()}}).sort({startsAt:1}).limit(4).lean();
+      return {value:String(rows.length),lines:rows.length?rows.map(m=>({text:`${day(m.startsAt)} · ${m.title}`,tone:'blue' as const})):[{text:'No upcoming meetings',tone:'grey'}],href:'/staff/meetings',linkLabel:'Meetings'};
+    },
     events: async () => {
-      const ev = await KartEvent.find({ status: 'upcoming', startsAt: { $gte: new Date() } }, { name: 1, startsAt: 1, circuit: 1 }).sort({ startsAt: 1 }).limit(3).lean();
-      return { value: String(ev.length), lines: ev.length ? ev.map((e) => ({ text: `${day(e.startsAt)} · ${e.name}${e.circuit ? ` (${e.circuit})` : ''}`, tone: 'blue' as const })) : [{ text: 'No upcoming events', tone: 'grey' }], href: '/staff/events', linkLabel: 'Events' };
+      const ev = await KartEvent.find({ status: 'upcoming', startsAt: { $gte: new Date() } }, { name: 1, startsAt: 1, circuit: 1, capacity: 1, registrations: 1 }).sort({ startsAt: 1 }).limit(3).lean();
+      return { value: String(ev.length), lines: ev.length ? ev.map((e) => ({ text: `${day(e.startsAt)} · ${e.name}${e.circuit ? ` (${e.circuit})` : ''} · ${e.registrations.length}/${e.capacity} booked`, tone: 'blue' as const })) : [{ text: 'No upcoming events', tone: 'grey' }], href: '/staff/events', linkLabel: 'Events' };
     },
     ann: async () => {
       const a = await Announcement.findOne({ status: 'published', $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }] }, { title: 1, createdAt: 1, publishAt: 1 }).sort({ createdAt: -1 }).lean();
