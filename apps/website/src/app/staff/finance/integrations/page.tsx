@@ -24,7 +24,7 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageTitle title="Integrations" intro="Google Sheets is SDK's financial ledger. Xero is prepared but stays off until SDK approves it." />
+      <PageTitle title="Google Sheet" intro="The Treasurer Sheet is SDK’s financial ledger. Changes on either side sync automatically." />
       <FinanceTabs current="/staff/finance/integrations" />
       <Notice ok={sp.ok} error={sp.error} />
 

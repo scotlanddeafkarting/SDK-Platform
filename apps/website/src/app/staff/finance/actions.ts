@@ -171,15 +171,17 @@ export async function verifyGoogleSheets(): Promise<void> {
   }
 }
 
-export async function syncGoogleSheets(): Promise<void> {
+export async function syncGoogleSheets(fd?: FormData): Promise<void> {
   const { user } = await requireFinance('manage');
+  const raw = fd ? str(fd, 'returnTo') : '';
+  const returnTo = /^\/staff\/finance(\/[a-z-]+)?$/.test(raw) ? raw : '/staff/finance/integrations';
   try {
     const r = await PROVIDERS.google_sheets.sync({ accountId: user.accountId, discordId: user.discordId });
     revalidatePath('/staff/finance', 'layout');
-    back('/staff/finance/integrations', `Sync complete: ${r.pushed} sent to the Sheet, ${r.pulled} updated from the Sheet, ${r.created} new from the Sheet, ${r.conflicts} need checking`);
+    back(returnTo, `Sync complete: ${r.pushed} sent to the Sheet, ${r.pulled} updated from the Sheet, ${r.created} new from the Sheet, ${r.conflicts} need checking`);
   } catch (err) {
     if (err && typeof err === 'object' && 'digest' in err) throw err;
-    back('/staff/finance/integrations', err instanceof Error ? err.message : 'Sync failed', 'error');
+    back(returnTo, err instanceof Error ? err.message : 'Sync failed', 'error');
   }
 }
 

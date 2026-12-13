@@ -65,7 +65,7 @@ Copy `private_key` **exactly**, including `-----BEGIN PRIVATE KEY-----`, the `\n
 
 ### Step 6 — Test
 1. Restart: `Ctrl + C`, then `npm run dev`.
-2. Staff View → **Financial Management → Integrations** → **Test connection**.
+2. Staff View → **Financial Management → Google Sheet** → **Test connection**.
 3. Only when this succeeds does the status show **Connected**. The website creates the **SDK Transactions** tab with the column headings.
 4. Press **Sync now**.
 
@@ -76,7 +76,7 @@ Copy `private_key` **exactly**, including `-----BEGIN PRIVATE KEY-----`, the `\n
 - **Sheet → website:** the Treasurer can type a new row in the Sheet with column A **empty**. On the next sync it is checked, imported once, and given an ID.
   Required columns: Date (`YYYY-MM-DD`), Type (`income`/`expense`), Category (e.g. `event_fee`, `venue_booking`), Description, Amount (e.g. `25.00`). Optional: Status (`paid`/`outstanding`/`refunded`/`void`), Method, Payer/Payee, Member Account ID, Event.
 - **Edits in the Sheet** to an existing row are copied to the website (and audited) if the website record has not changed since the last sync.
-- **Conflicts:** if a record changed on **both** sides since the last sync, nothing is overwritten. It appears under **Integrations → Needs review**, and the Treasurer chooses **Keep website** or **Keep Sheet**.
+- **Conflicts:** if a record changed on **both** sides since the last sync, nothing is overwritten. It appears under **Google Sheet → Needs review**, and the Treasurer chooses **Keep website** or **Keep Sheet**.
 - Invalid rows (bad date, unknown category, etc.) are **not imported** and appear under Needs review with the reason.
 - Values are written as plain text (`RAW`), so nothing typed in the Sheet can run as a formula on the website.
 - Only one sync runs at a time.

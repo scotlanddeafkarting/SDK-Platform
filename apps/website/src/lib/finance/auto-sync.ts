@@ -7,7 +7,7 @@ import { PROVIDERS } from './providers';
 
 const PULL_EVERY_MS = 2 * 60_000;
 
-/** Run a Google Sheets sync after the response is sent (the page never waits). Errors are recorded on the Integrations page. */
+/** Run a Google Sheets sync after the response is sent (the page never waits). Errors are shown on the Google Sheet tab. */
 export function syncSoon(actor: { accountId: string; discordId: string }): void {
   if (!financeConfig().googleConfigured) return;
   after(async () => {

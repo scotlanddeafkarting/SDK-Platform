@@ -58,6 +58,8 @@ Object.assign(FROM_SHEET, {
   donation: FROM_SHEET['donations'], grant: FROM_SHEET['grants'], 'event fee': FROM_SHEET['event fees'], 'membership fee': FROM_SHEET['membership'],
   other: { income: 'other_income', expense: 'other_expense' },
 });
+/** Category name as the Treasurer writes it in the Sheet. */
+export const treasurerCategory = (key: TxCategory): string => TO_SHEET[key] ?? key;
 export const TREASURER_CATEGORY_NAMES = [...new Set(Object.values(TO_SHEET))].sort();
 
 const METHOD_TO: Record<TxMethod, string> = { bank_transfer: 'Bank Transfer', cash: 'Cash', card_via_provider: 'Card', cheque: 'Cheque', other: 'Other' };

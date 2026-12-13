@@ -5,7 +5,7 @@ import { Account } from '../models';
 import { financeConfig } from './config';
 import { CATEGORY_KEYS, TX_STATUSES, TX_TYPES, type TxCategory, type TxStatus, type TxType } from './constants';
 import { FinanceBudget, FinanceConflict, FinanceInvoice, FinanceSyncState, FinanceTransaction } from './models';
-import { financialYearOf } from './money';
+import { financialYearOf, financialYearRange } from './money';
 
 export function currentFinancialYear(): string {
   return financialYearOf(new Date(), financeConfig().FINANCE_FY_START_MONTH);
@@ -100,4 +100,32 @@ export async function memberPayments(accountId: string) {
     FinanceInvoice.find({ memberAccountId: accountId, status: { $in: ['issued', 'paid'] } }).sort({ issueDate: -1 }).limit(100).lean(),
   ]);
   return { txs, invoices };
+}
+
+/** Paid money in / out per month of the financial year, in order (e.g. Sep → Aug). */
+export async function monthly(fy: string) {
+  await connectDb();
+  const start = financeConfig().FINANCE_FY_START_MONTH;
+  const range = financialYearRange(fy, start);
+  const rows = await FinanceTransaction.aggregate<{ _id: { y: number; m: number; type: TxType }; total: number }>([
+    { $match: { financialYear: fy, status: 'paid' } },
+    { $group: { _id: { y: { $year: '$date' }, m: { $month: '$date' }, type: '$type' }, total: { $sum: '$amountPence' } } },
+  ]);
+  const first = range?.from ?? new Date(Date.UTC(Number(fy.slice(0, 4)), start - 1, 1));
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + i, 1));
+    const y = d.getUTCFullYear(); const m = d.getUTCMonth() + 1;
+    const pick = (type: TxType) => rows.find((r) => r._id.y === y && r._id.m === m && r._id.type === type)?.total ?? 0;
+    return { label: d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }), income: pick('income'), expense: pick('expense') };
+  });
+}
+
+/** Money held by SDK: all paid income minus all paid expenditure, every year. */
+export async function currentBalance(): Promise<number> {
+  await connectDb();
+  const rows = await FinanceTransaction.aggregate<{ _id: TxType; total: number }>([
+    { $match: { status: 'paid' } },
+    { $group: { _id: '$type', total: { $sum: '$amountPence' } } },
+  ]);
+  return (rows.find((r) => r._id === 'income')?.total ?? 0) - (rows.find((r) => r._id === 'expense')?.total ?? 0);
 }
