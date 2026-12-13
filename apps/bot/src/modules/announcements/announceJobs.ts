@@ -1,11 +1,11 @@
 /**
- * Website → Guardian jobs for Announcements.
- * Staff → Announcements on the website writes a job to `bot_jobs`; Guardian posts, edits or deletes
- * the message in the announcements channel (guild.json: sdkInformation.announcement) and writes the
- * result back to the announcement (discordState, discordMessageId, discordError).
+ * Website → Guardian jobs for Announcements (same pattern as the report jobs).
+ * Staff → Announcements on the website writes a job to `bot_jobs` in Guardian's database, carrying the
+ * announcement itself (job.post). Guardian posts, edits or deletes the message in the announcements
+ * channel (guild.json: sdkInformation.announcement) and writes the outcome on the job (job.result);
+ * the website reads it back. A BSL video waits in Guardian's GridFS ("announcement_media") until posted.
  *
- * Jobs: announce.post · announce.edit · announce.delete — each with announcementId, messageId, siteUrl,
- * actorDiscordId, actorName and runAt (scheduled posts wait until runAt).
+ * Jobs: announce.post · announce.edit · announce.delete. Scheduled posts wait until runAt.
  * Members-only and staff announcements are never posted in full: only a link to the Member Portal.
  */
 import {
@@ -40,18 +40,21 @@ interface AnnounceJob {
   actorDiscordId: string;
   actorName: string;
   runAt: Date;
+  post?: AnnouncementRecord;
+}
+
+interface JobResult {
+  messageId: string | null;
+  videoPosted: boolean;
 }
 
 interface AnnouncementRecord {
-  _id: mongoose.Types.ObjectId;
   title: string;
   body: string;
   category: string;
   audience: 'everyone' | 'members' | 'staff';
   bslVideoFileId?: string | null;
   bslVideoState?: 'none' | 'waiting' | 'posted';
-  status: 'draft' | 'published';
-  discordMessageId?: string | null;
   discordStyle?: 'embed' | 'plain';
   discordPing?: 'none' | 'members' | 'everyone';
   discordButton?: boolean;
@@ -59,7 +62,6 @@ interface AnnouncementRecord {
 
 const db = (): mongoose.mongo.Db | undefined => mongoose.connection.db;
 const jobs = () => db()?.collection<AnnounceJob>('bot_jobs');
-const announcements = () => db()?.collection<AnnouncementRecord>('announcements');
 
 const cut = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -81,17 +83,13 @@ async function loadVideo(fileId: string): Promise<AttachmentBuilder | null> {
   });
 }
 
-/** After Discord has the video, the website copy is deleted to keep the database small. */
-async function videoPosted(_id: mongoose.Types.ObjectId, fileId: string): Promise<void> {
+/** After Discord has the video, the stored copy is deleted to keep the database small. */
+async function deleteStoredVideo(fileId: string): Promise<void> {
   const database = db();
-  if (!database) return;
+  if (!database || !mongoose.isValidObjectId(fileId)) return;
   await new mongoose.mongo.GridFSBucket(database, { bucketName: 'announcement_media' })
     .delete(new mongoose.Types.ObjectId(fileId))
     .catch(() => undefined);
-  await announcements()?.updateOne(
-    { _id },
-    { $set: { bslVideoFileId: null, bslVideoState: 'posted' } },
-  );
 }
 
 const tooBig = (error: unknown): boolean =>
@@ -190,7 +188,7 @@ function buildMessage(
   return { ...(mention ? { content: mention } : {}), embeds: [embed], components, allowedMentions };
 }
 
-async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
+async function runJob(ctx: BotContext, job: AnnounceJob): Promise<JobResult> {
   const guild = await ctx.client.guilds.fetch(ctx.guild.guildId);
   const member = await guild.members.fetch(job.actorDiscordId).catch(() => null);
   const level = member
@@ -199,35 +197,28 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
   if (level < PermissionLevel.Volunteer)
     throw new Error('Not allowed: the person posting must be SDK staff in Discord.');
   const channel = await announcementChannel(ctx);
-  const col = announcements();
-  if (!col) throw new Error('Database not connected');
-  const _id = new mongoose.Types.ObjectId(job.announcementId);
 
   if (job.type === 'announce.delete') {
     if (job.messageId) {
       const msg = await channel.messages.fetch(job.messageId).catch(() => null);
       if (msg) await msg.delete();
     }
-    await col.updateOne(
-      { _id },
-      { $set: { discordMessageId: null, discordState: 'none', discordError: null } },
-    );
-    return;
+    return { messageId: null, videoPosted: false };
   }
 
-  const a = await col.findOne({ _id });
-  if (!a || a.status !== 'published') return; // deleted or back to draft since the job was queued
+  const a = job.post;
+  if (!a) throw new Error('The job has no announcement content.');
   const allowEveryone = level >= PermissionLevel.Trustee;
 
   // A BSL video goes only with public announcements (the channel is public).
-  const wantsVideo =
-    a.audience === 'everyone' && a.bslVideoState === 'waiting' && !!a.bslVideoFileId;
-  const video = wantsVideo ? await loadVideo(a.bslVideoFileId!) : null;
+  const fileId =
+    a.audience === 'everyone' && a.bslVideoState === 'waiting' ? a.bslVideoFileId : null;
+  const video = fileId ? await loadVideo(fileId) : null;
   const files = video ? [video] : [];
 
   try {
-    if (job.type === 'announce.edit' && a.discordMessageId) {
-      const msg = await channel.messages.fetch(a.discordMessageId).catch(() => null);
+    if (job.type === 'announce.edit' && job.messageId) {
+      const msg = await channel.messages.fetch(job.messageId).catch(() => null);
       if (msg) {
         const { content, embeds, components } = buildMessage(ctx, a, job, allowEveryone, false);
         const isEmbed = a.discordStyle !== 'plain';
@@ -244,9 +235,8 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
           attachments: [...keep.values()],
           files: [...(isEmbed && !hasLogo ? [logoFile()] : []), ...files],
         });
-        await col.updateOne({ _id }, { $set: { discordState: 'posted', discordError: null } });
-        if (video) await videoPosted(_id, a.bslVideoFileId!);
-        return;
+        if (fileId && video) await deleteStoredVideo(fileId);
+        return { messageId: msg.id, videoPosted: !!video };
       }
       // The message was removed in Discord: post it again below.
     }
@@ -256,11 +246,8 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
       ...buildMessage(ctx, a, job, allowEveryone, true),
       files: [...logo, ...files],
     });
-    await col.updateOne(
-      { _id },
-      { $set: { discordMessageId: sent.id, discordState: 'posted', discordError: null } },
-    );
-    if (video) await videoPosted(_id, a.bslVideoFileId!);
+    if (fileId && video) await deleteStoredVideo(fileId);
+    return { messageId: sent.id, videoPosted: !!video };
   } catch (error) {
     if (tooBig(error))
       throw new Error(
@@ -281,8 +268,11 @@ async function poll(ctx: BotContext): Promise<void> {
     );
     if (job === null) return;
     try {
-      await runJob(ctx, job);
-      await col.updateOne({ _id: job._id }, { $set: { status: 'done', doneAt: new Date() } });
+      const result = await runJob(ctx, job);
+      await col.updateOne(
+        { _id: job._id },
+        { $set: { status: 'done', result, doneAt: new Date() } },
+      );
       ctx.logger.info(
         { type: job.type, announcementId: job.announcementId },
         'Announcement job done',
@@ -293,14 +283,6 @@ async function poll(ctx: BotContext): Promise<void> {
         { _id: job._id },
         { $set: { status: 'failed', error: message.slice(0, 300), doneAt: new Date() } },
       );
-      if (mongoose.isValidObjectId(job.announcementId)) {
-        await announcements()
-          ?.updateOne(
-            { _id: new mongoose.Types.ObjectId(job.announcementId) },
-            { $set: { discordState: 'failed', discordError: message.slice(0, 300) } },
-          )
-          .catch(() => undefined);
-      }
       ctx.logger.warn(
         { type: job.type, announcementId: job.announcementId, err: message },
         'Announcement job failed',

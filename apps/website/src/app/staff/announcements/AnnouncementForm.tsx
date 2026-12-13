@@ -224,7 +224,13 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
                 </select>
               </label>
               <label className="flex items-center gap-2 font-semibold">
-                <input type="checkbox" name="discordButton" checked={v.discordButton} onChange={(e) => set('discordButton', e.target.checked)} className="h-4 w-4" />
+                <input
+                  type="checkbox"
+                  name="discordButton"
+                  checked={v.discordButton}
+                  onChange={(e) => set('discordButton', e.target.checked)}
+                  className="h-4 w-4"
+                />
                 Show “{linkOnly ? 'Read in the Member Portal' : 'Read on the SDK website'}” button
               </label>
             </div>

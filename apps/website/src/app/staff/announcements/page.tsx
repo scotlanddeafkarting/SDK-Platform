@@ -4,6 +4,7 @@ import { PageTitle } from '@/components/dashboard';
 import { can, requirePermission } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { AUDIENCE_LABEL, Announcement, type AnnouncementDoc } from '@/lib/announcements';
+import { syncDiscordStates } from '@/lib/announcement-sync';
 import { unpublishAnnouncement } from './actions';
 import { AnnouncementForm, type AnnFormValues } from './AnnouncementForm';
 import { DeleteAnnouncementButton } from './DeleteAnnouncementButton';
@@ -75,6 +76,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
   const { id, f, saved } = await searchParams;
   const filter = (FILTERS as readonly string[]).includes(f ?? '') ? (f as (typeof FILTERS)[number]) : 'All';
   await connectDb();
+  await syncDiscordStates().catch(() => undefined); // Guardian's results; never blocks the page
   const all = await Announcement.find().sort({ updatedAt: -1 }).limit(100).lean();
   const list = filter === 'All' ? all : all.filter((a) => stateOf(a) === filter);
   const sel = id && isValidObjectId(id) ? all.find((a) => String(a._id) === id) : undefined;

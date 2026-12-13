@@ -6,9 +6,8 @@ import { z } from 'zod';
 import { audit } from '@/lib/audit';
 import { can, requirePermission } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
-import { deleteVideo, MAX_VIDEO_BYTES, saveVideo } from '@/lib/announcement-media';
-import mongoose from 'mongoose';
-import { ANN_AUDIENCES, ANN_CATEGORIES, Announcement, DISCORD_PINGS, DISCORD_STYLES } from '@/lib/announcements';
+import { deleteVideo, guardianDb, MAX_VIDEO_BYTES, saveVideo } from '@/lib/announcement-media';
+import { ANN_AUDIENCES, ANN_CATEGORIES, Announcement, DISCORD_PINGS, DISCORD_STYLES, type AnnouncementDoc } from '@/lib/announcements';
 
 const PERM = 'announcements.manage' as const;
 const bool = z.preprocess((v) => v === 'on' || v === 'true', z.boolean());
@@ -29,15 +28,8 @@ function refresh() {
  * re-checks the actor in Discord, posts / edits / deletes in the announcements channel
  * and writes back discordState + discordMessageId. Scheduled posts wait until runAt.
  */
-async function queue(
-  type: AnnJob,
-  a: { _id: unknown; discordMessageId?: string | null },
-  actor: { discordId: string; displayName?: string; username: string },
-  runAt = new Date(),
-) {
-  const db = mongoose.connection.db;
-  if (!db) throw new Error('Database not connected');
-  const col = db.collection('bot_jobs');
+async function queue(type: AnnJob, a: AnnouncementDoc, actor: { discordId: string; displayName?: string; username: string }, runAt = new Date()) {
+  const col = (await guardianDb()).collection('bot_jobs'); // Guardian reads jobs from its own database
   const announcementId = String(a._id);
   // A newer instruction replaces any older one still waiting for this announcement.
   await col.updateMany(
@@ -58,6 +50,18 @@ async function queue(
     actorName: (actor.displayName || actor.username).slice(0, 80),
     runAt,
     createdAt: new Date(),
+    // What Guardian posts. Copied onto the job because Guardian cannot read the website's database.
+    post: {
+      title: a.title,
+      body: a.body,
+      category: a.category,
+      audience: a.audience,
+      bslVideoFileId: a.bslVideoFileId ?? null,
+      bslVideoState: a.bslVideoState ?? 'none',
+      discordStyle: a.discordStyle,
+      discordPing: a.discordPing,
+      discordButton: a.discordButton !== false,
+    },
   });
 }
 
@@ -137,6 +141,7 @@ export async function saveAnnouncement(formData: FormData): Promise<void> {
   } else if (doc.discordMessageId || doc.discordState === 'pending') {
     await queue('announce.delete', doc, actor); // Discord switched off, or back to draft (also cancels a waiting post)
     doc.discordState = 'none';
+    doc.discordMessageId = null; // the job carries the id Guardian deletes
   } else doc.discordState = 'none';
   await doc.save();
   await audit({
@@ -159,6 +164,7 @@ export async function unpublishAnnouncement(formData: FormData): Promise<void> {
   if (doc.discordMessageId || doc.discordState === 'pending') await queue('announce.delete', doc, actor);
   doc.status = 'draft';
   doc.publishAt = null;
+  doc.discordMessageId = null;
   doc.discordState = 'none';
   await doc.save();
   await audit({
