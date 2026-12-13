@@ -101,7 +101,7 @@ export async function createInvoice(fd: FormData): Promise<void> {
   await FinanceInvoice.create({ invoiceNo, billTo: b.billTo, memberAccountId, lines, totalPence, issueDate: b.issueDate, dueDate: b.dueDate, category: b.category, eventRef: b.eventRef || null, notes: b.notes, status: 'draft', createdBy: user.accountId, updatedBy: user.accountId });
   await audit({ actorAccountId: user.accountId, actorDiscordId: user.discordId, action: 'finance.invoice_created', targetId: invoiceNo, after: { billTo: b.billTo, totalPence, status: 'draft' } });
   revalidatePath('/staff/finance', 'layout');
-  back(`/staff/finance/invoices/${invoiceNo}`, 'Invoice created as a draft');
+  back(`/staff/finance/invoices?doc=${invoiceNo}`, 'Invoice saved as a draft');
 }
 
 export async function changeInvoiceStatus(fd: FormData): Promise<void> {
@@ -113,12 +113,12 @@ export async function changeInvoiceStatus(fd: FormData): Promise<void> {
   const inv = await FinanceInvoice.findOne({ invoiceNo });
   if (!inv) back('/staff/finance/invoices', 'Invoice not found', 'error');
   const allowed: Record<string, string[]> = { draft: ['issued', 'void'], issued: ['paid', 'void'], paid: [], void: [] };
-  if (!allowed[inv!.status]!.includes(to.data!)) back(`/staff/finance/invoices/${invoiceNo}`, `An invoice that is ${inv!.status} cannot be marked ${to.data}`, 'error');
+  if (!allowed[inv!.status]!.includes(to.data!)) back(`/staff/finance/invoices?doc=${invoiceNo}`, `An invoice that is ${inv!.status} cannot be marked ${to.data}`, 'error');
   const before = inv!.status;
   if (to.data === 'paid' && !inv!.paidTxId) {
     const method = z.enum(TX_METHODS).safeParse(str(fd, 'method'));
     const paidOn = parseIsoDate(str(fd, 'paidOn'));
-    if (!method.success || !paidOn) back(`/staff/finance/invoices/${invoiceNo}`, 'Choose the payment method and date', 'error');
+    if (!method.success || !paidOn) back(`/staff/finance/invoices?doc=${invoiceNo}`, 'Choose the payment method and date', 'error');
     // Creates exactly one income record for this invoice (duplicate-safe).
     const existing = await FinanceTransaction.findOne({ invoiceNo }).lean();
     const tx = existing ?? (await createTransaction({ category: inv!.category as TxCategory, amountPence: inv!.totalPence, date: paidOn!, description: `Invoice ${invoiceNo}`, counterparty: inv!.billTo, memberAccountId: inv!.memberAccountId, eventRef: inv!.eventRef, method: method.data!, status: 'paid', invoiceNo }, { accountId: user.accountId, discordId: user.discordId, label: user.displayName }));
@@ -129,7 +129,7 @@ export async function changeInvoiceStatus(fd: FormData): Promise<void> {
   await inv!.save();
   await audit({ actorAccountId: user.accountId, actorDiscordId: user.discordId, action: 'finance.invoice_status_changed', targetId: invoiceNo, before, after: { status: inv!.status, paidTxId: inv!.paidTxId } });
   revalidatePath('/staff/finance', 'layout');
-  back(`/staff/finance/invoices/${invoiceNo}`, `Invoice marked ${to.data}`);
+  back(`/staff/finance/invoices?doc=${invoiceNo}`, `Invoice marked ${to.data}`);
 }
 
 /* ── Budgets ── */

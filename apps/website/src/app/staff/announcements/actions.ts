@@ -4,48 +4,86 @@ import { redirect } from 'next/navigation';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '@/lib/audit';
-import { requirePermission } from '@/lib/auth/session';
+import { can, requirePermission } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
-import { ANN_AUDIENCES, ANN_CATEGORIES, Announcement, type AnnouncementDoc } from '@/lib/announcements';
+import { deleteVideo, MAX_VIDEO_BYTES, saveVideo } from '@/lib/announcement-media';
+import mongoose from 'mongoose';
+import { ANN_AUDIENCES, ANN_CATEGORIES, Announcement, DISCORD_PINGS, DISCORD_STYLES } from '@/lib/announcements';
 
 const PERM = 'announcements.manage' as const;
 const bool = z.preprocess((v) => v === 'on' || v === 'true', z.boolean());
-const WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
-const hook = () => { const u = process.env.ANNOUNCE_WEBHOOK_URL?.trim(); return u && WEBHOOK.test(u) ? u : null; };
 
-function refresh() { revalidatePath('/staff/announcements'); revalidatePath('/news'); revalidatePath('/portal'); revalidatePath('/portal/notifications'); }
+type AnnJob = 'announce.post' | 'announce.edit' | 'announce.delete';
+const site = () => (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 
-/** Post to the Discord announcements channel. Members/staff-only text is never posted publicly — only a pointer. */
-async function postToDiscord(a: Pick<AnnouncementDoc, 'title' | 'body' | 'audience' | 'bslVideoUrl'>): Promise<string | null> {
-  const url = hook();
-  if (!url) return null;
-  const site = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-  const description = a.audience === 'everyone'
-    ? `${a.body.slice(0, 1500)}${a.body.length > 1500 ? '…' : ''}\n\n[Read on the SDK website](${site}/news)`
-    : `A new ${a.audience === 'members' ? 'members-only' : 'staff'} announcement is in the Member Portal.\n[Open the Member Portal](${site}/portal)`;
-  try {
-    const res = await fetch(`${url}?wait=true`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(5000),
-      body: JSON.stringify({ username: 'SDK', allowed_mentions: { parse: [] }, embeds: [{ title: a.title.slice(0, 250), description, color: 0x0065bd, ...(a.bslVideoUrl ? { fields: [{ name: 'BSL video', value: a.bslVideoUrl }] } : {}) }] }),
-    });
-    if (!res.ok) { console.error(`[announce] Discord post failed: HTTP ${res.status}`); return null; }
-    return ((await res.json()) as { id?: string }).id ?? null;
-  } catch (e) { console.error('[announce] Discord post failed:', e instanceof Error ? e.message : 'error'); return null; }
+function refresh() {
+  revalidatePath('/staff/announcements');
+  revalidatePath('/news');
+  revalidatePath('/portal');
+  revalidatePath('/portal/notifications');
 }
-async function deleteFromDiscord(id?: string | null) {
-  const url = hook();
-  if (!url || !id || !/^\d{5,25}$/.test(id)) return;
-  await fetch(`${url}/messages/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+
+/**
+ * Discord posting is done by SDK Guardian (no webhook, no bot token on the website).
+ * The website writes a job to `bot_jobs`; Guardian picks it up within a few seconds,
+ * re-checks the actor in Discord, posts / edits / deletes in the announcements channel
+ * and writes back discordState + discordMessageId. Scheduled posts wait until runAt.
+ */
+async function queue(
+  type: AnnJob,
+  a: { _id: unknown; discordMessageId?: string | null },
+  actor: { discordId: string; displayName?: string; username: string },
+  runAt = new Date(),
+) {
+  const db = mongoose.connection.db;
+  if (!db) throw new Error('Database not connected');
+  const col = db.collection('bot_jobs');
+  const announcementId = String(a._id);
+  // A newer instruction replaces any older one still waiting for this announcement.
+  await col.updateMany(
+    {
+      status: 'pending',
+      announcementId,
+      type: { $in: ['announce.post', 'announce.edit'] },
+    },
+    { $set: { status: 'cancelled', doneAt: new Date() } },
+  );
+  await col.insertOne({
+    type,
+    status: 'pending',
+    announcementId,
+    messageId: a.discordMessageId ?? null,
+    siteUrl: site(),
+    actorDiscordId: actor.discordId,
+    actorName: (actor.displayName || actor.username).slice(0, 80),
+    runAt,
+    createdAt: new Date(),
+  });
 }
 
 const input = z.object({
   title: z.string().trim().min(3).max(150),
-  body: z.string().trim().min(5).max(8000),
+  body: z.string().trim().min(5).max(4000),
   category: z.enum(ANN_CATEGORIES),
   audience: z.enum(ANN_AUDIENCES),
-  toWebsite: bool, toPortal: bool, toDiscord: bool, featured: bool,
-  bslVideoUrl: z.string().trim().max(300).optional().transform((v) => v || null).refine((v) => v === null || /^https:\/\//.test(v), 'Video link must start with https://'),
-  publishAt: z.string().optional().transform((v) => (v ? new Date(v) : null)).refine((v) => v === null || !Number.isNaN(v.getTime()), 'Invalid date'),
+  toWebsite: bool,
+  toPortal: bool,
+  toDiscord: bool,
+  featured: bool,
+  bslVideoUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v) => v || null)
+    .refine((v) => v === null || /^https:\/\//.test(v), 'Video link must start with https://'),
+  publishAt: z
+    .string()
+    .optional()
+    .transform((v) => (v ? new Date(v) : null))
+    .refine((v) => v === null || !Number.isNaN(v.getTime()), 'Invalid date'),
+  discordStyle: z.enum(DISCORD_STYLES).default('embed'),
+  discordPing: z.enum(DISCORD_PINGS).default('none'),
   intent: z.enum(['draft', 'publish', 'schedule']),
 });
 
@@ -57,19 +95,58 @@ export async function saveAnnouncement(formData: FormData): Promise<void> {
   if (d.intent === 'schedule' && (!d.publishAt || d.publishAt.getTime() < Date.now())) throw new Error('Choose a future date and time to schedule.');
   if (d.audience !== 'everyone' && d.toWebsite) d.toWebsite = false; // the public News page is for public announcements only
   if (!d.toWebsite && !d.toPortal && !d.toDiscord) throw new Error('Choose at least one place to send it.');
-  if (d.toDiscord && d.intent === 'schedule') throw new Error('Scheduled announcements cannot post to Discord yet — publish now, or untick Discord.');
+  const video = formData.get('bslVideo');
+  const newVideo = video instanceof File && video.size > 0 ? video : null;
+  if (newVideo && d.audience !== 'everyone') throw new Error('A BSL video can only go with a public announcement (the Discord channel is public).');
+  if (newVideo && !d.toDiscord) throw new Error('The BSL video is posted to Discord: tick Discord, or remove the video.');
+  if (newVideo && newVideo.size > MAX_VIDEO_BYTES) throw new Error('The BSL video must be 10 MB or smaller (Discord limit).');
+  if (d.discordPing === 'everyone' && !can(actor, 'governance.vote')) throw new Error('Only Trustees can notify @everyone. Choose @SDK Member or Nobody.');
   await connectDb();
   const { intent, ...fields } = d;
-  const set = { ...fields, status: intent === 'draft' ? 'draft' : 'published', publishAt: intent === 'schedule' ? d.publishAt : null } as const;
-  const doc = id ? await Announcement.findByIdAndUpdate(id, { $set: set }, { new: true }) : await Announcement.create({ ...set, author: actor.displayName || actor.username });
+  const set = {
+    ...fields,
+    status: intent === 'draft' ? 'draft' : 'published',
+    publishAt: intent === 'schedule' ? d.publishAt : null,
+  } as const;
+  const doc = id
+    ? await Announcement.findByIdAndUpdate(id, { $set: set }, { new: true })
+    : await Announcement.create({
+        ...set,
+        author: actor.displayName || actor.username,
+      });
   if (!doc) return;
-  if (intent === 'publish' && d.toDiscord && !doc.discordMessageId) {
-    doc.discordMessageId = await postToDiscord(doc);
-    await doc.save();
+  // BSL video: a new upload replaces the old one. "Remove" takes it off; Guardian removes it from the Discord post on the next edit.
+  if (newVideo || raw.removeVideo === 'on') {
+    await deleteVideo(doc.bslVideoFileId);
+    doc.bslVideoFileId = null;
+    doc.bslVideoName = null;
+    doc.bslVideoState = 'none';
   }
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: `announcement.${intent === 'draft' ? 'draft_saved' : intent === 'schedule' ? 'scheduled' : 'published'}`, targetId: String(doc._id), after: { title: d.title, audience: d.audience, discord: d.toDiscord } });
+  if (newVideo) {
+    const v = await saveVideo(newVideo, String(doc._id));
+    doc.bslVideoFileId = v.fileId;
+    doc.bslVideoName = v.name;
+    doc.bslVideoState = 'waiting';
+  }
+  const live = intent !== 'draft';
+  if (live && d.toDiscord) {
+    await queue(doc.discordMessageId ? 'announce.edit' : 'announce.post', doc, actor, intent === 'schedule' && d.publishAt ? d.publishAt : new Date());
+    doc.discordState = 'pending';
+    doc.discordError = null;
+  } else if (doc.discordMessageId || doc.discordState === 'pending') {
+    await queue('announce.delete', doc, actor); // Discord switched off, or back to draft (also cancels a waiting post)
+    doc.discordState = 'none';
+  } else doc.discordState = 'none';
+  await doc.save();
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: `announcement.${intent === 'draft' ? 'draft_saved' : intent === 'schedule' ? 'scheduled' : 'published'}`,
+    targetId: String(doc._id),
+    after: { title: d.title, audience: d.audience, discord: d.toDiscord },
+  });
   refresh();
-  redirect(`/staff/announcements?id=${String(doc._id)}${intent === 'publish' && d.toDiscord && !doc.discordMessageId ? '&discord=failed' : ''}`);
+  redirect(`/staff/announcements?id=${String(doc._id)}&saved=${intent}`);
 }
 
 export async function unpublishAnnouncement(formData: FormData): Promise<void> {
@@ -78,10 +155,18 @@ export async function unpublishAnnouncement(formData: FormData): Promise<void> {
   await connectDb();
   const doc = await Announcement.findById(id);
   if (!doc) return;
-  await deleteFromDiscord(doc.discordMessageId);
-  doc.status = 'draft'; doc.publishAt = null; doc.discordMessageId = null;
+  if (doc.discordMessageId || doc.discordState === 'pending') await queue('announce.delete', doc, actor);
+  doc.status = 'draft';
+  doc.publishAt = null;
+  doc.discordState = 'none';
   await doc.save();
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'announcement.unpublished', targetId: id, reason: doc.title });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: 'announcement.unpublished',
+    targetId: id,
+    reason: doc.title,
+  });
   refresh();
 }
 
@@ -91,8 +176,15 @@ export async function deleteAnnouncement(formData: FormData): Promise<void> {
   await connectDb();
   const doc = await Announcement.findByIdAndDelete(id).lean();
   if (doc) {
-    await deleteFromDiscord(doc.discordMessageId);
-    await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'announcement.deleted', targetId: id, before: doc.title });
+    await deleteVideo(doc.bslVideoFileId);
+    if (doc.discordMessageId || doc.discordState === 'pending') await queue('announce.delete', doc, actor);
+    await audit({
+      actorAccountId: actor.accountId,
+      actorDiscordId: actor.discordId,
+      action: 'announcement.deleted',
+      targetId: id,
+      before: doc.title,
+    });
   }
   refresh();
   redirect('/staff/announcements');

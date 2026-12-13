@@ -863,7 +863,27 @@ a.sdk-contact-person:hover,a.sdk-contact-person.selected{background:#123452;bord
 @media(max-width:850px){.sdk-signin{padding:38px 22px}.sdk-signin-grid{grid-template-columns:minmax(0,1fr);max-width:500px;gap:24px}.sdk-signin-intro h1{font-size:2.5rem}.sdk-signin-logo{width:240px;margin-bottom:15px}.sdk-signin-features{display:none}.sdk-signin-motto{margin-top:12px}.sdk-signin-panel-body{padding:22px}.sdk-signin-corner{width:65px;height:65px}}
 
 /* Receipts and invoices are printed documents: always white paper with dark text, even in the dark portal. */
-.sdk-dashboard .sdk-paper, .sdk-public .sdk-paper { background-color: #ffffff; color: #0f172a; }
+/* Receipts and invoices are always white paper, even in the dark theme (and when printed). */
+.sdk-dashboard .sdk-paper, .sdk-public .sdk-paper { background: #ffffff; color: #0f172a; color-scheme: light; }
 .sdk-dashboard .sdk-paper .text-slate-500, .sdk-public .sdk-paper .text-slate-500 { color: #64748b; }
 .sdk-dashboard .sdk-paper .text-slate-600, .sdk-public .sdk-paper .text-slate-600 { color: #475569; }
-.sdk-dashboard .sdk-paper .border-slate-100, .sdk-dashboard .sdk-paper .border-slate-200, .sdk-dashboard .sdk-paper .border-slate-300 { border-color: #e2e8f0; }
+.sdk-dashboard .sdk-paper .text-saltire, .sdk-public .sdk-paper .text-saltire { color: #0065bd; }
+.sdk-dashboard .sdk-paper .text-slate-700, .sdk-public .sdk-paper .text-slate-700 { color: #334155; }
+.sdk-dashboard .sdk-paper .bg-slate-100, .sdk-public .sdk-paper .bg-slate-100 { background-color: #f1f5f9; }
+.sdk-dashboard .sdk-paper :is(.border-slate-100, .border-slate-200, .border-slate-300),
+.sdk-public .sdk-paper :is(.border-slate-100, .border-slate-200, .border-slate-300) { border-color: #e2e8f0; }
+.sdk-dashboard .sdk-paper tbody tr:hover, .sdk-public .sdk-paper tbody tr:hover { background: transparent !important; color: inherit; }
+
+/* Printing a receipt / invoice: only the paper is printed — no menu, header, footer or notices. */
+/* margin 0 also stops the browser adding its date, title and web address to the page. */
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  body:has(.sdk-paper) *:not(:has(.sdk-paper)):not(.sdk-paper):not(.sdk-paper *) { display: none !important; }
+  body:has(.sdk-paper), body:has(.sdk-paper) :has(.sdk-paper) {
+    display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; width: auto !important;
+    max-width: none !important; min-height: 0 !important; height: auto !important; overflow: visible !important;
+    background: #fff !important; box-shadow: none !important; position: static !important; transform: none !important;
+  }
+  .sdk-paper { max-width: none !important; margin: 0 !important; padding: 16mm 16mm 12mm !important; border-radius: 0 !important; box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important; break-inside: avoid; }
+  .sdk-paper, .sdk-paper * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

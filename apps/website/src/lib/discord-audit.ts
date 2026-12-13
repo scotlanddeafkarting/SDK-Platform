@@ -33,7 +33,7 @@ export async function discordLog(limit = 150): Promise<{ rows: DiscordLogRow[]; 
 /** What "Clear older than N months" removes on the Discord side: finished bot jobs and CLOSED report cases (with transcripts). Never moderation cases or rules acceptance. */
 export function discordClearFilters(months: number) {
   const cut = monthsAgo(months);
-  return { jobs: { status: { $in: ['done', 'failed'] }, createdAt: { $lt: cut } }, reports: { status: { $in: ['resolved', 'closed'] }, closedAt: { $lt: cut } } };
+  return { jobs: { status: { $in: ['done', 'failed', 'cancelled'] }, createdAt: { $lt: cut } }, reports: { status: { $in: ['resolved', 'closed'] }, closedAt: { $lt: cut } } };
 }
 export async function countDiscordClear(months: number): Promise<number> {
   const db = await guardianDb(); const f = discordClearFilters(months);
@@ -48,6 +48,6 @@ export async function runDiscordClear(months: number): Promise<number> {
 /** Platform button: finished bot jobs older than 7 days. */
 export async function clearFinishedJobs(): Promise<number> {
   const db = await guardianDb();
-  const r = await db.collection('bot_jobs').deleteMany({ status: { $in: ['done', 'failed'] }, createdAt: { $lt: new Date(Date.now() - 7 * 864e5) } });
+  const r = await db.collection('bot_jobs').deleteMany({ status: { $in: ['done', 'failed', 'cancelled'] }, createdAt: { $lt: new Date(Date.now() - 7 * 864e5) } });
   return r.deletedCount;
 }
