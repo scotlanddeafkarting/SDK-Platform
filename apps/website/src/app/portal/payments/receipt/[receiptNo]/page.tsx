@@ -1,18 +1,19 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { FinanceDocument } from '@/components/FinanceDocument';
 import { PrintButton } from '@/components/PrintButton';
 import { requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { METHOD_LABEL, STATUS_LABEL, categoryLabel } from '@/lib/finance/constants';
-import { FinanceTransaction } from '@/lib/finance/models';
+import { FinanceTransaction, RECEIPT_RE, normaliseReceiptNo } from '@/lib/finance/models';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MyReceipt({ params }: { params: Promise<{ receiptNo: string }> }) {
   const user = await requireUser();
   const { receiptNo } = await params;
-  if (!/^R-\d{4}-\d{5}$/.test(receiptNo)) notFound();
+  if (normaliseReceiptNo(receiptNo) !== receiptNo) redirect(`/portal/payments/receipt/${normaliseReceiptNo(receiptNo)}`);
+  if (!RECEIPT_RE.test(receiptNo)) notFound();
   await connectDb();
   // Ownership check: the receipt must belong to the signed-in member. Others get "not found".
   const t = await FinanceTransaction.findOne({ receiptNo, memberAccountId: user.accountId, status: { $ne: 'void' } }).lean();

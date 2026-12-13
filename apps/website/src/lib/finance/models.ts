@@ -1,11 +1,13 @@
 import 'server-only';
+import { INVOICE_RE, TX_ID_RE } from './ids';
+export { INVOICE_RE, PROOF_RE, TX_ID_RE, RECEIPT_RE, normaliseInvoiceNo, normaliseTxId, normaliseReceiptNo } from './ids';
 import mongoose, { Schema, type Model, type Types } from 'mongoose';
 import { CATEGORY_KEYS, INVOICE_STATUSES, TX_METHODS, TX_STATUSES, TX_TYPES, type InvoiceStatus, type TxCategory, type TxMethod, type TxStatus, type TxType } from './constants';
 
 /* ── Transaction: one income or expense record. Never hard-deleted (void instead). ── */
 export interface TransactionDoc {
   _id: Types.ObjectId;
-  txId: string;               // permanent ID, e.g. FIN-2026-00012 — also column A of the Google Sheet
+  txId: string;               // permanent ID, e.g. SDK-FIN-2026-00012 — also the Sheet's ID column
   type: TxType;
   category: TxCategory;
   amountPence: number;
@@ -13,6 +15,8 @@ export interface TransactionDoc {
   financialYear: string;
   description: string;
   counterparty: string;       // payer (income) or payee (expense)
+  enteredBy: string;          // name of the person who entered it (shown in the Treasurer sheet)
+  proofNos: string[];         // attached proof files (SDK-P-…), newest last
   memberAccountId: string | null; // links to an SDK account → shown in that member's portal
   eventRef: string | null;
   method: TxMethod;
@@ -32,7 +36,7 @@ export interface TransactionDoc {
 
 const txSchema = new Schema<TransactionDoc>(
   {
-    txId: { type: String, required: true, unique: true, match: /^FIN-\d{4}-\d{5}$/ },
+    txId: { type: String, required: true, unique: true, match: TX_ID_RE },
     type: { type: String, enum: TX_TYPES, required: true },
     category: { type: String, enum: CATEGORY_KEYS, required: true },
     amountPence: { type: Number, required: true, min: 1, max: 100_000_000, validate: Number.isInteger },
@@ -40,6 +44,8 @@ const txSchema = new Schema<TransactionDoc>(
     financialYear: { type: String, required: true, index: true },
     description: { type: String, required: true, maxlength: 300 },
     counterparty: { type: String, default: '', maxlength: 120 },
+    enteredBy: { type: String, default: '', maxlength: 80 },
+    proofNos: { type: [String], default: [] },
     memberAccountId: { type: String, default: null, index: true },
     eventRef: { type: String, default: null, maxlength: 120, index: true },
     method: { type: String, enum: TX_METHODS, required: true },
@@ -64,7 +70,7 @@ txSchema.index({ receiptNo: 1 }, { unique: true, partialFilterExpression: { rece
 export interface InvoiceLine { description: string; quantity: number; unitPence: number }
 export interface InvoiceDoc {
   _id: Types.ObjectId;
-  invoiceNo: string;          // INV-2026-0001
+  invoiceNo: string;          // SDK-INV-2026-0001
   billTo: string;
   memberAccountId: string | null;
   lines: InvoiceLine[];
@@ -83,7 +89,7 @@ export interface InvoiceDoc {
 }
 const invoiceSchema = new Schema<InvoiceDoc>(
   {
-    invoiceNo: { type: String, required: true, unique: true, match: /^INV-\d{4}-\d{4}$/ },
+    invoiceNo: { type: String, required: true, unique: true, match: INVOICE_RE },
     billTo: { type: String, required: true, maxlength: 120 },
     memberAccountId: { type: String, default: null, index: true },
     lines: {
@@ -173,7 +179,8 @@ const conflictSchema = new Schema<ConflictDoc>(
   { timestamps: { createdAt: true, updatedAt: false }, collection: 'finance_conflicts' },
 );
 
-/* ── Number sequences (FIN-, R-, INV-) ── */
+/* ── Number sequences (SDK-FIN-, SDK-R-, SDK-INV-) ── */
+const LABEL = { FIN: 'SDK-FIN', R: 'SDK-R', INV: 'SDK-INV', P: 'SDK-P' } as const;
 const seqSchema = new Schema<{ _id: string; seq: number }>({ _id: String, seq: { type: Number, default: 0 } }, { collection: 'finance_sequences' });
 
 function model<T>(name: string, schema: Schema<T>): Model<T> {
@@ -186,8 +193,25 @@ export const FinanceSyncState = model<SyncStateDoc>('FinanceSyncState', syncSche
 export const FinanceConflict = model<ConflictDoc>('FinanceConflict', conflictSchema);
 const FinanceSequence = model<{ _id: string; seq: number }>('FinanceSequence', seqSchema);
 
-/** Next number in a sequence, e.g. nextNumber('FIN', 2026, 5) → "FIN-2026-00001". Atomic. */
-export async function nextNumber(prefix: 'FIN' | 'R' | 'INV', year: number, width: number): Promise<string> {
+/** Next number in a sequence, e.g. nextNumber('FIN', 2026, 5) → "SDK-FIN-2026-00001". Atomic. The counter (FIN-2026) carries on from the old numbers. */
+export async function nextNumber(prefix: 'FIN' | 'R' | 'INV' | 'P', year: number, width: number): Promise<string> {
   const doc = await FinanceSequence.findOneAndUpdate({ _id: `${prefix}-${year}` }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
-  return `${prefix}-${year}-${String(doc?.seq ?? 1).padStart(width, '0')}`;
+  return `${LABEL[prefix]}-${year}-${String(doc?.seq ?? 1).padStart(width, '0')}`;
 }
+
+/* ── Proof of payment: a photo or PDF attached to a record. Stored compressed; finance staff only. ── */
+export interface ProofDoc { _id: Types.ObjectId; proofNo: string; txId: string; contentType: string; size: number; fileName: string; data: Buffer; uploadedBy: string; uploadedByName: string; createdAt: Date }
+const proofSchema = new Schema<ProofDoc>(
+  {
+    proofNo: { type: String, required: true, unique: true },
+    txId: { type: String, required: true, index: true },
+    contentType: { type: String, enum: ['image/webp', 'application/pdf'], required: true },
+    size: { type: Number, required: true, max: 2 * 1024 * 1024 },
+    fileName: { type: String, default: '', maxlength: 120 },
+    data: { type: Buffer, required: true, select: false },
+    uploadedBy: { type: String, required: true },
+    uploadedByName: { type: String, default: '', maxlength: 80 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'finance_proofs' },
+);
+export const FinanceProof = model<ProofDoc>('FinanceProof', proofSchema);

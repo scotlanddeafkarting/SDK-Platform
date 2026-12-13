@@ -8,7 +8,7 @@ export function FinanceDocument({ kind, number, date, to, rows, total, status, m
   rows: { description: string; quantity: number; unitPence: number }[]; total: number; status: string; meta: [string, string][];
 }) {
   return (
-    <article className="mx-auto max-w-2xl rounded-xl bg-white p-8 text-slate-900 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0" style={{ colorScheme: 'light' }}>
+    <article className="sdk-paper mx-auto max-w-2xl rounded-xl bg-white p-8 text-slate-900 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0" style={{ colorScheme: 'light' }}>
       <header className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <Image src="/brand/sdk-logo-primary.png" alt="Scotland Deaf Karting" width={1200} height={384} className="h-12 w-auto" />

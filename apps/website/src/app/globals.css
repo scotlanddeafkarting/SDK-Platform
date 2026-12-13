@@ -861,3 +861,9 @@ a.sdk-contact-person:hover,a.sdk-contact-person.selected{background:#123452;bord
 .sdk-signin-error svg{flex:none}
 .sdk-signin a:focus-visible{outline:2px solid #8deaff;outline-offset:4px}
 @media(max-width:850px){.sdk-signin{padding:38px 22px}.sdk-signin-grid{grid-template-columns:minmax(0,1fr);max-width:500px;gap:24px}.sdk-signin-intro h1{font-size:2.5rem}.sdk-signin-logo{width:240px;margin-bottom:15px}.sdk-signin-features{display:none}.sdk-signin-motto{margin-top:12px}.sdk-signin-panel-body{padding:22px}.sdk-signin-corner{width:65px;height:65px}}
+
+/* Receipts and invoices are printed documents: always white paper with dark text, even in the dark portal. */
+.sdk-dashboard .sdk-paper, .sdk-public .sdk-paper { background-color: #ffffff; color: #0f172a; }
+.sdk-dashboard .sdk-paper .text-slate-500, .sdk-public .sdk-paper .text-slate-500 { color: #64748b; }
+.sdk-dashboard .sdk-paper .text-slate-600, .sdk-public .sdk-paper .text-slate-600 { color: #475569; }
+.sdk-dashboard .sdk-paper .border-slate-100, .sdk-dashboard .sdk-paper .border-slate-200, .sdk-dashboard .sdk-paper .border-slate-300 { border-color: #e2e8f0; }

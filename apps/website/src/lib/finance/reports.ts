@@ -1,5 +1,6 @@
 import 'server-only';
 import { connectDb } from '../db';
+import { migrateFinanceIds } from './migrate-ids';
 import { Account } from '../models';
 import { financeConfig } from './config';
 import { CATEGORY_KEYS, TX_STATUSES, TX_TYPES, type TxCategory, type TxStatus, type TxType } from './constants';
@@ -21,7 +22,7 @@ export function cleanFy(value: string | undefined, years: string[]): string {
   return value && years.includes(value) ? value : (years[0] ?? currentFinancialYear());
 }
 
-export interface TxFilter { fy: string; type?: string; status?: string; category?: string; q?: string }
+export interface TxFilter { fy: string; type?: string; status?: string; category?: string; q?: string; noProof?: boolean }
 
 export async function listTransactions(f: TxFilter, limit = 500) {
   await connectDb();
@@ -29,6 +30,7 @@ export async function listTransactions(f: TxFilter, limit = 500) {
   if (f.type && (TX_TYPES as readonly string[]).includes(f.type)) query.type = f.type as TxType;
   if (f.status && (TX_STATUSES as readonly string[]).includes(f.status)) query.status = f.status as TxStatus;
   if (f.category && (CATEGORY_KEYS as readonly string[]).includes(f.category)) query.category = f.category as TxCategory;
+  if (f.noProof) { query.type = 'expense'; query.status = { $nin: ['void', 'refunded'] }; query['proofNos.0'] = { $exists: false }; }
   if (f.q?.trim()) {
     const safe = f.q.trim().slice(0, 60).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // literal text search, no regex injection
     query.$or = [{ description: { $regex: safe, $options: 'i' } }, { counterparty: { $regex: safe, $options: 'i' } }, { txId: { $regex: safe, $options: 'i' } }, { eventRef: { $regex: safe, $options: 'i' } }];
@@ -92,6 +94,7 @@ export async function eventPaymentStatus(fy: string) {
 /** A member's own payments and invoices — filtered by their own account ID on the server. */
 export async function memberPayments(accountId: string) {
   await connectDb();
+  await migrateFinanceIds();
   const [txs, invoices] = await Promise.all([
     FinanceTransaction.find({ memberAccountId: accountId, status: { $ne: 'void' } }).sort({ date: -1 }).limit(200).lean(),
     FinanceInvoice.find({ memberAccountId: accountId, status: { $in: ['issued', 'paid'] } }).sort({ issueDate: -1 }).limit(100).lean(),

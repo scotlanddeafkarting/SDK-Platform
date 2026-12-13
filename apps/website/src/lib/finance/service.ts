@@ -17,6 +17,8 @@ export interface TxInput {
   method: TxMethod;
   status: TxStatus;
   invoiceNo?: string | null;
+  /** Name shown in the Treasurer sheet's "Entered By" column. Defaults to the person saving. */
+  enteredBy?: string;
 }
 
 export interface Actor { accountId: string; discordId: string | null; label: string }
@@ -44,6 +46,7 @@ export async function createTransaction(input: TxInput, actor: Actor, opts: { so
   const txId = await nextNumber('FIN', input.date.getUTCFullYear(), 5);
   const doc = await FinanceTransaction.create({
     ...input,
+    enteredBy: (input.enteredBy ?? actor.label).slice(0, 80),
     invoiceNo: input.invoiceNo ?? null,
     txId,
     type,
@@ -67,7 +70,7 @@ export async function updateTransaction(txId: string, expectedVersion: number | 
   const type = categoryType(input.category);
   if (!type) throw new Error('Unknown category');
   const before = auditView(doc);
-  Object.assign(doc, input, { invoiceNo: input.invoiceNo ?? doc.invoiceNo, type, financialYear: financialYearOf(input.date, financeConfig().FINANCE_FY_START_MONTH) });
+  Object.assign(doc, input, { enteredBy: (input.enteredBy ?? doc.enteredBy ?? '').slice(0, 80), invoiceNo: input.invoiceNo ?? doc.invoiceNo, type, financialYear: financialYearOf(input.date, financeConfig().FINANCE_FY_START_MONTH) });
   doc.receiptNo = await receiptFor(type, input.status, doc.receiptNo, input.date);
   doc.version += 1;
   doc.source = source;

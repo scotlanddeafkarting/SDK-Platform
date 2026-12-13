@@ -82,6 +82,17 @@ Copy `private_key` **exactly**, including `-----BEGIN PRIVATE KEY-----`, the `\n
 - Only one sync runs at a time.
 - Sync is manual (**Sync now**) for now, so the Treasurer is always in control.
 
+## 4b. Treasurer layout (SDK uses this)
+
+Set `GOOGLE_SHEETS_LAYOUT=treasurer` and `GOOGLE_SHEETS_TAB=Transactions` to sync with the Treasurer's own tab instead of a separate one.
+
+- Columns **A–J stay the Treasurer's** (Date DD/MM/YYYY, Description, Category, Type Income/Expense, Amount, Payment Method, Receipt / Ref, Event, Entered By, Notes). The Summary tab keeps working.
+- Column **K = SDK ID** links each row to the website. The heading is added automatically; column K must be empty.
+- Category names in the Sheet: Merchandise Sales (income = sales, expense = stock purchase), Stationery, Fundraising, Membership, Membership Renewal, Event Fees, Donations, Grants, Sponsorship, Equipment, Venue Booking, Insurance, Trophies & Awards, BSL Interpreting, Software & Website, Refunds, Other Income/Expense.
+- **Automatic:** saving on the website writes to the Sheet straight away; Sheet changes are picked up when Finance is opened (at most every 2 minutes) or with Sync now.
+- Outstanding records stay on the website until paid. Void/refunded records show as `[VOID] …` with £0.
+- Values are written as USER_ENTERED so amounts are numbers for the Summary formulas; text starting with `= + - @` is prefixed with `'` so it can never run as a formula.
+
 ## 5. Xero (future)
 
 Xero is prepared behind the same integration layer (`src/lib/finance/providers/`) but is **off** and makes no network requests. `FINANCE_XERO_ENABLED=true` only shows a message. When SDK approves it, it will need a Xero app (OAuth 2.0), and it will reuse the same record IDs to prevent duplicates.

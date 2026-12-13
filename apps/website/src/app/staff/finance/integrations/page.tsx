@@ -3,7 +3,9 @@ import { requireFinance } from '@/lib/finance/access';
 import { PROVIDERS } from '@/lib/finance/providers';
 import { SHEET_HEADERS } from '@/lib/finance/sheet-mapping';
 import { syncState } from '@/lib/finance/reports';
-import { resolveConflict, syncGoogleSheets, verifyGoogleSheets } from '../actions';
+import { dismissAllConflicts, resolveConflict, syncGoogleSheets, verifyGoogleSheets } from '../actions';
+import { TREASURER_CATEGORY_NAMES } from '@/lib/finance/sheet-layouts';
+import { financeConfig } from '@/lib/finance/config';
 import { FinanceTabs, Notice } from '../ui';
 
 const when = (d: Date | null | undefined) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London' }) : 'Never');
@@ -17,6 +19,8 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
   // "Connected" only after a real successful request, and only if the last attempt did not fail.
   const gLabel = !g.enabled ? 'Not enabled' : !g.configured ? 'Not configured' : state?.running ? 'Sync running' : state?.lastError ? 'Error' : state?.verifiedAt ? 'Connected' : 'Not checked';
   const btn = 'rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-50';
+  const fc = financeConfig();
+  const treasurer = fc.GOOGLE_SHEETS_LAYOUT === 'treasurer';
 
   return (
     <>
@@ -43,15 +47,22 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
               <form action={syncGoogleSheets}><button disabled={!g.configured} className={`${btn} bg-saltire text-white hover:bg-saltire-dark`}>Sync now</button></form>
             </div>
           )}
-          <details className="mt-4 text-sm">
+          <details className="mt-4 text-sm" open={treasurer}>
             <summary className="cursor-pointer font-semibold text-saltire">How the sync works</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600">
+            {treasurer ? <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600">
+              <li>The website uses the Treasurer&apos;s <strong>“{fc.GOOGLE_SHEETS_TAB}”</strong> tab directly. Columns A–J are the Treasurer&apos;s; column <strong>K = SDK ID</strong> links each row to the website. The Summary tab keeps working.</li>
+              <li><strong>Automatic:</strong> a record saved on the website is written to the Sheet straight away. New or changed rows in the Sheet are picked up whenever someone opens Finance (at most every 2 minutes), or press Sync now.</li>
+              <li>New rows typed in the Sheet (column K empty) are checked, added to the website once, and given an SDK ID and a receipt number.</li>
+              <li>If a row changed on both sides since the last sync, nothing is overwritten — it appears below for the Treasurer to decide.</li>
+              <li>Outstanding (unpaid) records stay on the website until paid. A voided record shows as “[VOID] …” with £0 in the Sheet.</li>
+              <li>Category names used in the Sheet: {TREASURER_CATEGORY_NAMES.join(' · ')}</li>
+            </ul> : <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600">
               <li>Every record has a permanent ID in column A. Rows with an ID are matched, never duplicated.</li>
               <li>New rows typed in the Sheet (column A empty) are checked, imported once, and given an ID.</li>
               <li>If a record changed on both the website and the Sheet since the last sync, nothing is overwritten — it appears below for the Treasurer to decide.</li>
               <li>Records cannot be deleted from the website; set the status to <code>void</code>.</li>
               <li>Columns: {SHEET_HEADERS.join(' · ')}</li>
-            </ul>
+            </ul>}
           </details>
         </Card>
 
@@ -64,7 +75,8 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
         </Card>
       </div>
 
-      <Card title={`Needs review (${openConflicts.length})`} className="mt-6">
+
+      <Card title={`Needs review (${openConflicts.length})`} className="mt-6" action={access.manage && openConflicts.length > 1 ? <form action={dismissAllConflicts}><button className="rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold">Dismiss all — I fixed the Sheet</button></form> : undefined}>
         {openConflicts.length === 0 ? <p className="text-sm text-slate-600">Nothing to review.</p> : (
           <DataTable caption="Sync items that need review" headers={['Record', 'Problem', 'Sheet values', 'Found', ...(access.manage ? ['Decision'] : [])]} rows={openConflicts.map((c) => [
             c.txId ?? `Row ${c.rowNumber}`, c.reason,

@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Card } from '@/components/dashboard';
 import { FinanceDocument } from '@/components/FinanceDocument';
 import { PrintButton } from '@/components/PrintButton';
 import { connectDb } from '@/lib/db';
 import { requireFinance } from '@/lib/finance/access';
 import { METHOD_LABEL, TX_METHODS } from '@/lib/finance/constants';
-import { FinanceInvoice } from '@/lib/finance/models';
+import { FinanceInvoice, INVOICE_RE, normaliseInvoiceNo } from '@/lib/finance/models';
 import { isoDate } from '@/lib/finance/money';
 import { changeInvoiceStatus } from '../../actions';
 import { FinanceTabs, Notice, input } from '../../ui';
@@ -16,7 +16,8 @@ const LABEL: Record<string, string> = { draft: 'Draft', issued: 'Issued', paid: 
 export default async function InvoiceDetail({ params, searchParams }: { params: Promise<{ invoiceNo: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { access } = await requireFinance('read');
   const { invoiceNo } = await params;
-  if (!/^INV-\d{4}-\d{4}$/.test(invoiceNo)) notFound();
+  if (normaliseInvoiceNo(invoiceNo) !== invoiceNo) redirect(`/staff/finance/invoices/${normaliseInvoiceNo(invoiceNo)}`);
+  if (!INVOICE_RE.test(invoiceNo)) notFound();
   await connectDb();
   const inv = await FinanceInvoice.findOne({ invoiceNo }).lean();
   if (!inv) notFound();

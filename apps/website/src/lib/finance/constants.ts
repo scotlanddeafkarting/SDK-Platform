@@ -8,11 +8,14 @@ export const TX_CATEGORIES = [
   { key: 'event_fee', label: 'Event fee', type: 'income' },
   { key: 'merchandise', label: 'Merchandise', type: 'income' },
   { key: 'donation', label: 'Donation', type: 'income' },
+  { key: 'fundraising', label: 'Fundraising', type: 'income' },
   { key: 'grant', label: 'Grant / funding', type: 'income' },
   { key: 'sponsorship', label: 'Sponsorship', type: 'income' },
   { key: 'other_income', label: 'Other income', type: 'income' },
   { key: 'venue_booking', label: 'Venue / circuit booking', type: 'expense' },
   { key: 'equipment', label: 'Equipment', type: 'expense' },
+  { key: 'stationery', label: 'Stationery & postage', type: 'expense' },
+  { key: 'merchandise_stock', label: 'Merchandise costs', type: 'expense' },
   { key: 'insurance', label: 'Insurance', type: 'expense' },
   { key: 'trophies_awards', label: 'Trophies & awards', type: 'expense' },
   { key: 'interpreting', label: 'BSL interpreting & access', type: 'expense' },
@@ -22,6 +25,7 @@ export const TX_CATEGORIES = [
 ] as const;
 export type TxCategory = (typeof TX_CATEGORIES)[number]['key'];
 export const CATEGORY_KEYS = TX_CATEGORIES.map((c) => c.key) as [TxCategory, ...TxCategory[]];
+export const CATEGORY_LABEL_MAP = Object.fromEntries(TX_CATEGORIES.map((c) => [c.key, c.label])) as Record<TxCategory, string>;
 export const categoryLabel = (k: string) => TX_CATEGORIES.find((c) => c.key === k)?.label ?? k;
 export const categoryType = (k: string): TxType | null => TX_CATEGORIES.find((c) => c.key === k)?.type ?? null;
 

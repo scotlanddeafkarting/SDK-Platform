@@ -3,7 +3,7 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Management profile photos are uploaded through a Server Action (max 2 MB image + form data).
-  experimental: { serverActions: { bodySizeLimit: '2.5mb' } },
+  experimental: { serverActions: { bodySizeLimit: '6mb' } },
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'cdn.discordapp.com' }],
   },

@@ -1,7 +1,7 @@
 {
   "name": "sdk-website",
   "version": "0.1.0",
-  "description": "SDK Website & Member Portal — Scotland Deaf Karting.",
+  "description": "SDK Website & Member Portal \u2014 Scotland Deaf Karting.",
   "private": true,
   "license": "UNLICENSED",
   "author": "Scotland Deaf Karting",
@@ -22,6 +22,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
+    "sharp": "^0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {

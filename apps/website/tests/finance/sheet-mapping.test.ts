@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SHEET_COLS, SHEET_HEADERS, decide, parseRow, rowHash, txToRow, type SheetTx } from '@/lib/finance/sheet-mapping';
 
 const tx: SheetTx = {
-  txId: 'FIN-2026-00001', date: new Date('2026-11-21T12:00:00Z'), financialYear: '2026-27', type: 'income', category: 'event_fee',
+  txId: 'SDK-FIN-2026-00001', date: new Date('2026-11-21T12:00:00Z'), financialYear: '2026-27', type: 'income', category: 'event_fee',
   description: 'Round 1 entry', amountPence: 2500, status: 'paid', method: 'bank_transfer', counterparty: 'A Driver',
   memberAccountId: null, eventRef: '21 Nov 2026 Larkhall', receiptNo: 'R-2026-00001', invoiceNo: null, version: 3, updatedAt: new Date('2026-11-22T10:00:00Z'),
 };
@@ -12,7 +12,7 @@ describe('row mapping', () => {
     expect(SHEET_HEADERS.length).toBe(SHEET_COLS);
     const row = txToRow(tx);
     expect(row).toHaveLength(SHEET_COLS);
-    expect(row.slice(0, 8)).toEqual(['FIN-2026-00001', '2026-11-21', '2026-27', 'income', 'event_fee', 'Round 1 entry', '25.00', 'paid']);
+    expect(row.slice(0, 8)).toEqual(['SDK-FIN-2026-00001', '2026-11-21', '2026-27', 'income', 'event_fee', 'Round 1 entry', '25.00', 'paid']);
   });
   it('round-trips through parseRow', () => {
     const p = parseRow(txToRow(tx));

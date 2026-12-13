@@ -77,13 +77,14 @@ export class SheetsClient {
   }
 
   /** Writes several ranges in one request. RAW = values are stored exactly as text (no formulas run). */
-  async writeMany(data: { range: string; values: string[][] }[]): Promise<void> {
+  async writeMany(data: { range: string; values: string[][] }[], input: 'RAW' | 'USER_ENTERED' = 'RAW'): Promise<void> {
     if (data.length === 0) return;
-    await this.call('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+    await this.call('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: input, data }) });
   }
 
-  async append(range: string, values: string[][]): Promise<void> {
+  /** OVERWRITE fills the next empty rows (keeps pre-formatted rows and dropdowns); INSERT_ROWS adds new rows. */
+  async append(range: string, values: string[][], input: 'RAW' | 'USER_ENTERED' = 'RAW', mode: 'INSERT_ROWS' | 'OVERWRITE' = 'INSERT_ROWS'): Promise<void> {
     if (values.length === 0) return;
-    await this.call(`/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values }) });
+    await this.call(`/values/${encodeURIComponent(range)}:append?valueInputOption=${input}&insertDataOption=${mode}`, { method: 'POST', body: JSON.stringify({ values }) });
   }
 }

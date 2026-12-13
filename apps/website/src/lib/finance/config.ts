@@ -6,10 +6,12 @@ import { z } from 'zod';
  * Google Sheets uses a Google Cloud *service account*; see docs/FINANCE.md.
  */
 const schema = z.object({
-  FINANCE_FY_START_MONTH: z.coerce.number().int().min(1).max(12).default(4),
+  FINANCE_FY_START_MONTH: z.coerce.number().int().min(1).max(12).default(9),
   GOOGLE_SHEETS_ENABLED: z.enum(['true', 'false']).default('false'),
   GOOGLE_SHEETS_SPREADSHEET_ID: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/).optional().or(z.literal('')),
   GOOGLE_SHEETS_TAB: z.string().min(1).max(60).default('SDK Transactions'),
+  /** 'treasurer' = the Treasurer's own Transactions tab (A–J their columns, K = SDK ID). 'sdk' = the website's own tab layout. */
+  GOOGLE_SHEETS_LAYOUT: z.enum(['sdk', 'treasurer']).default('sdk'),
   GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().email().optional().or(z.literal('')),
   GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: z.string().optional().or(z.literal('')),
   FINANCE_XERO_ENABLED: z.enum(['true', 'false']).default('false'),

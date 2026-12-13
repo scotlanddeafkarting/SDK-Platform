@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { CATEGORY_KEYS, TX_METHODS, TX_STATUSES, categoryType, type TxCategory, type TxMethod, type TxStatus, type TxType } from './constants';
 import { isoDate, parseIsoDate, parsePence, penceToDecimal } from './money';
+import { TX_ID_RE, normaliseTxId } from './ids';
 
 export const SHEET_HEADERS = [
   'ID', 'Date', 'Financial Year', 'Type', 'Category', 'Description', 'Amount (GBP)', 'Status',
@@ -58,8 +59,8 @@ const pick = <T extends string>(v: string, allowed: readonly T[]): T | null => (
 /** Validates a row typed or edited in the Sheet. Never trusts the Sheet blindly. */
 export function parseRow(raw: readonly string[]): ParsedRow {
   const r = Array.from({ length: SHEET_COLS }, (_, i) => String(raw[i] ?? '').trim());
-  const txId = r[0] || null;
-  if (txId && !/^FIN-\d{4}-\d{5}$/.test(txId)) return { ok: false, error: `ID "${txId}" is not a valid FIN- number` };
+  const txId = r[0] ? normaliseTxId(r[0]) : null;
+  if (txId && !TX_ID_RE.test(txId)) return { ok: false, error: `ID "${txId}" is not a valid SDK-FIN- number` };
   const date = parseIsoDate(r[1]!);
   if (!date) return { ok: false, error: 'Date must be YYYY-MM-DD' };
   const category = pick(r[4]!, CATEGORY_KEYS);

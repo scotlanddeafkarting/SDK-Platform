@@ -1,16 +1,17 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { FinanceDocument } from '@/components/FinanceDocument';
 import { PrintButton } from '@/components/PrintButton';
 import { connectDb } from '@/lib/db';
 import { requireFinance } from '@/lib/finance/access';
 import { METHOD_LABEL, STATUS_LABEL, categoryLabel } from '@/lib/finance/constants';
-import { FinanceTransaction } from '@/lib/finance/models';
+import { FinanceTransaction, RECEIPT_RE, normaliseReceiptNo } from '@/lib/finance/models';
 
 export default async function StaffReceipt({ params }: { params: Promise<{ receiptNo: string }> }) {
   await requireFinance('read');
   const { receiptNo } = await params;
-  if (!/^R-\d{4}-\d{5}$/.test(receiptNo)) notFound();
+  if (normaliseReceiptNo(receiptNo) !== receiptNo) redirect(`/staff/finance/receipts/${normaliseReceiptNo(receiptNo)}`);
+  if (!RECEIPT_RE.test(receiptNo)) notFound();
   await connectDb();
   const t = await FinanceTransaction.findOne({ receiptNo }).lean();
   if (!t) notFound();

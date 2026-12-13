@@ -7,10 +7,12 @@ import { audit } from '@/lib/audit';
 import { connectDb } from '@/lib/db';
 import { requireFinance } from '@/lib/finance/access';
 import { CATEGORY_KEYS, TX_METHODS, TX_STATUSES, categoryType, type TxCategory } from '@/lib/finance/constants';
-import { FinanceBudget, FinanceConflict, FinanceInvoice, FinanceTransaction, nextNumber } from '@/lib/finance/models';
+import { FinanceBudget, FinanceConflict, FinanceInvoice, FinanceTransaction, INVOICE_RE, PROOF_RE, TX_ID_RE, nextNumber } from '@/lib/finance/models';
 import { financialYearRange, parseIsoDate, parsePence } from '@/lib/finance/money';
 import { PROVIDERS } from '@/lib/finance/providers';
 import { createTransaction, updateTransaction } from '@/lib/finance/service';
+import { syncSoon } from '@/lib/finance/auto-sync';
+import { addProof, removeProof } from '@/lib/finance/proofs';
 import { financeConfig } from '@/lib/finance/config';
 import { Account } from '@/lib/models';
 
@@ -54,10 +56,12 @@ export async function saveTransaction(fd: FormData): Promise<void> {
     await connectDb();
     const input = { category: v.category, amountPence: v.amount, date: v.date, description: v.description, counterparty: v.counterparty, memberAccountId: await checkMember(v.memberAccountId), eventRef: v.eventRef || null, method: v.method, status: v.status };
     if (txId) {
-      if (!/^FIN-\d{4}-\d{5}$/.test(txId)) throw new Error('Invalid record');
+      if (!TX_ID_RE.test(txId)) throw new Error('Invalid record');
       await updateTransaction(txId, Number(str(fd, 'version')) || null, input, actor);
+      syncSoon({ accountId: user.accountId, discordId: user.discordId });
     } else {
       const doc = await createTransaction(input, actor);
+      syncSoon({ accountId: user.accountId, discordId: user.discordId });
       revalidatePath('/staff/finance', 'layout');
       back(`/staff/finance/transactions/${doc.txId}`, 'Record saved');
     }
@@ -104,7 +108,7 @@ export async function changeInvoiceStatus(fd: FormData): Promise<void> {
   const { user } = await requireFinance('manage');
   const invoiceNo = str(fd, 'invoiceNo');
   const to = z.enum(['issued', 'paid', 'void']).safeParse(str(fd, 'to'));
-  if (!/^INV-\d{4}-\d{4}$/.test(invoiceNo) || !to.success) back('/staff/finance/invoices', 'Invalid request', 'error');
+  if (!INVOICE_RE.test(invoiceNo) || !to.success) back('/staff/finance/invoices', 'Invalid request', 'error');
   await connectDb();
   const inv = await FinanceInvoice.findOne({ invoiceNo });
   if (!inv) back('/staff/finance/invoices', 'Invoice not found', 'error');
@@ -189,7 +193,9 @@ export async function resolveConflict(fd: FormData): Promise<void> {
   if (!c) back('/staff/finance/integrations', 'Already resolved', 'error');
   if (c!.txId && choice.data !== 'dismissed') {
     // keep_website: next sync overwrites the Sheet row. keep_sheet: next sync copies the Sheet row in.
-    const set = choice.data === 'keep_website' ? { sheetHash: c!.rowHash, sheetSyncedAt: null } : { sheetSyncedAt: new Date(Date.now() + 2000) };
+    // "No longer in the Sheet" + keep_website: clear sheetHash so the next sync adds the row back once.
+    const missing = c!.reason.startsWith('This record is no longer in the Sheet');
+    const set = choice.data === 'keep_website' ? { sheetHash: missing ? null : c!.rowHash, sheetSyncedAt: null } : { sheetSyncedAt: new Date(Date.now() + 2000) };
     await FinanceTransaction.updateOne({ txId: c!.txId }, { $set: set }, { timestamps: false });
   }
   c!.resolved = true; c!.resolution = choice.data!; c!.resolvedBy = user.accountId;
@@ -197,4 +203,43 @@ export async function resolveConflict(fd: FormData): Promise<void> {
   await audit({ actorAccountId: user.accountId, actorDiscordId: user.discordId, action: 'finance.conflict_resolved', targetId: c!.txId ?? `row-${c!.rowNumber}`, after: { resolution: choice.data } });
   revalidatePath('/staff/finance', 'layout');
   back('/staff/finance/integrations', 'Saved. Run "Sync now" to apply it.');
+}
+
+
+/** Dismiss every open item in "Needs review" at once (after fixing the Sheet). Audited. */
+export async function dismissAllConflicts(): Promise<void> {
+  const { user } = await requireFinance('manage');
+  await connectDb();
+  const r = await FinanceConflict.updateMany({ resolved: false }, { $set: { resolved: true, resolution: 'dismissed', resolvedBy: user.accountId } });
+  await audit({ actorAccountId: user.accountId, actorDiscordId: user.discordId, action: 'finance.conflict_resolved', targetId: 'all', after: { resolution: 'dismissed', count: r.modifiedCount } });
+  revalidatePath('/staff/finance', 'layout');
+  back('/staff/finance/integrations', `Dismissed ${r.modifiedCount} items. Run "Sync now" to check again.`);
+}
+
+/** Attach a proof photo/PDF to a record. finance.manage only. */
+export async function uploadProof(fd: FormData): Promise<void> {
+  const { user } = await requireFinance('manage');
+  const txId = str(fd, 'txId');
+  if (!TX_ID_RE.test(txId)) back('/staff/finance/transactions', 'Unknown record', 'error');
+  const path = `/staff/finance/transactions/${txId}`;
+  const file = fd.get('proof');
+  if (!(file instanceof File) || file.size === 0) back(path, 'Choose a photo or PDF first.', 'error');
+  let proofNo = '';
+  try {
+    proofNo = await addProof(txId, file as File, { accountId: user.accountId, discordId: user.discordId, label: user.displayName });
+  } catch (e) { back(path, e instanceof Error ? e.message : 'Upload failed', 'error'); }
+  syncSoon({ accountId: user.accountId, discordId: user.discordId });
+  revalidatePath(path);
+  back(path, `Proof ${proofNo} attached. It will show in the Sheet's Receipt / Ref column after the next sync.`);
+}
+
+export async function deleteProof(fd: FormData): Promise<void> {
+  const { user } = await requireFinance('manage');
+  const txId = str(fd, 'txId'); const proofNo = str(fd, 'proofNo');
+  if (!TX_ID_RE.test(txId) || !PROOF_RE.test(proofNo)) back('/staff/finance/transactions', 'Unknown proof', 'error');
+  const actor = { accountId: user.accountId, discordId: user.discordId, label: user.displayName };
+  await removeProof(proofNo, actor);
+  syncSoon(actor);
+  revalidatePath(`/staff/finance/transactions/${txId}`);
+  back(`/staff/finance/transactions/${txId}`, `Proof ${proofNo} removed.`);
 }
