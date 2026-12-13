@@ -84,6 +84,7 @@ const input = z.object({
     .refine((v) => v === null || !Number.isNaN(v.getTime()), 'Invalid date'),
   discordStyle: z.enum(DISCORD_STYLES).default('embed'),
   discordPing: z.enum(DISCORD_PINGS).default('none'),
+  discordButton: bool,
   intent: z.enum(['draft', 'publish', 'schedule']),
 });
 

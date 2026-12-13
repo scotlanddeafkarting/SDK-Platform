@@ -36,6 +36,7 @@ export interface AnnouncementDoc {
   discordMessageId?: string | null;
   discordStyle: DiscordStyle;
   discordPing: DiscordPing;
+  discordButton: boolean; // 'Read on the SDK website' button under the Discord post
   discordState: DiscordState;
   discordError?: string | null;
   createdAt: Date;
@@ -66,6 +67,7 @@ const schema = new Schema<AnnouncementDoc>(
     discordMessageId: { type: String, maxlength: 32, default: null },
     discordStyle: { type: String, enum: DISCORD_STYLES, default: 'embed' },
     discordPing: { type: String, enum: DISCORD_PINGS, default: 'none' },
+    discordButton: { type: Boolean, default: true },
     discordState: {
       type: String,
       enum: ['none', 'pending', 'posted', 'failed'],

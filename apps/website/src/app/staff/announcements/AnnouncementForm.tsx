@@ -18,6 +18,7 @@ export interface AnnFormValues {
   publishAt: string;
   discordStyle: DiscordStyle;
   discordPing: DiscordPing;
+  discordButton: boolean;
 }
 
 const field = 'mt-1 block w-full rounded-md border px-3 text-sm';
@@ -48,17 +49,19 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
     },
     [videoSrc],
   );
-  const pickVideo = (file: File | null) => {
+  /** Returns false if the file was rejected. */
+  const pickVideo = (file: File | null): boolean => {
     setVideoError('');
     if (videoSrc) URL.revokeObjectURL(videoSrc);
     if (file && file.size > 10 * 1024 * 1024) {
       setVideoError(`That video is ${(file.size / 1048576).toFixed(1)} MB. Discord allows 10 MB: trim or compress it.`);
       setNewVideo(null);
       setVideoSrc('');
-      return;
+      return false;
     }
     setNewVideo(file);
     setVideoSrc(file ? URL.createObjectURL(file) : '');
+    return true;
   };
   const set = <K extends keyof AnnFormValues>(k: K, val: AnnFormValues[K]) => setV((o) => ({ ...o, [k]: val }));
   const isPublic = v.audience === 'everyone';
@@ -159,7 +162,9 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
               name="bslVideo"
               accept="video/mp4,video/quicktime,video/webm"
               disabled={!isPublic}
-              onChange={(e) => pickVideo(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                if (!pickVideo(e.target.files?.[0] ?? null)) e.target.value = ''; // too big: clear the box so it is not sent
+              }}
               className="mt-1 block w-full text-sm font-normal file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-saltire file:px-3 file:font-semibold file:text-white disabled:opacity-50"
             />
             <span className="mt-1 block text-xs font-normal text-slate-500">
@@ -218,6 +223,10 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
                   {canEveryone && <option value="everyone">@everyone</option>}
                 </select>
               </label>
+              <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" name="discordButton" checked={v.discordButton} onChange={(e) => set('discordButton', e.target.checked)} className="h-4 w-4" />
+                Show “{linkOnly ? 'Read in the Member Portal' : 'Read on the SDK website'}” button
+              </label>
             </div>
             <p className="mt-2 text-xs text-[#a4b6ce]">
               {linkOnly
@@ -230,6 +239,7 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
           <>
             <input type="hidden" name="discordStyle" value={v.discordStyle} />
             <input type="hidden" name="discordPing" value={v.discordPing} />
+            {v.discordButton && <input type="hidden" name="discordButton" value="on" />}
           </>
         )}
 
@@ -334,6 +344,8 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
                         <img src={LOGO} alt="" className="h-4 w-5 rounded-sm bg-white object-contain" />
                         Scotland Deaf Karting · {v.category}
                       </p>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={LOGO} alt="" className="float-right ml-3 mt-1.5 h-16 w-20 rounded bg-white object-contain p-1" />
                       <p className="mt-1.5 font-bold text-[#00a8fc]">{title}</p>
                       <p className="mt-1.5 whitespace-pre-wrap text-sm leading-snug">{discordBody}</p>
                       <p className="mt-3 text-xs text-[#949ba4]">Drive • Communicate • Belong</p>
@@ -351,9 +363,11 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
                   {!linkOnly && !videoSrc && v.bslVideoName && !removeVideo && (
                     <div className="mt-2 flex h-32 max-w-[400px] items-center justify-center rounded-md bg-black text-sm text-white">▶ {v.bslVideoName}</div>
                   )}
-                  <span className="mt-2 block w-fit rounded bg-[#4e5058] px-3.5 py-1.5 text-sm text-white">
-                    {linkOnly ? 'Read in the Member Portal' : 'Read on the SDK website'} ↗
-                  </span>
+                  {v.discordButton && (
+                    <span className="mt-2 block w-fit rounded bg-[#4e5058] px-3.5 py-1.5 text-sm text-white">
+                      {linkOnly ? 'Read in the Member Portal' : 'Read on the SDK website'} ↗
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

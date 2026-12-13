@@ -93,6 +93,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
     publishAt: local(sel?.publishAt),
     discordStyle: sel?.discordStyle ?? 'embed',
     discordPing: sel?.discordPing ?? 'none',
+    discordButton: sel?.discordButton ?? true,
   };
 
   return (

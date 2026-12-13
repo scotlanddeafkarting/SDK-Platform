@@ -17,9 +17,11 @@ import {
   type GuildTextBasedChannel,
   type MessageCreateOptions,
 } from 'discord.js';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import { COLOURS } from '../../config/constants.js';
 import { findChannel } from '../../config/guild.js';
+import { ASSETS_DIR } from '../../config/paths.js';
 import { getPermissionLevel, PermissionLevel } from '../../core/permissions/levels.js';
 import { toMemberIdentity } from '../../core/permissions/guard.js';
 import type { BotContext } from '../../core/types/BotContext.js';
@@ -52,6 +54,7 @@ interface AnnouncementRecord {
   discordMessageId?: string | null;
   discordStyle?: 'embed' | 'plain';
   discordPing?: 'none' | 'members' | 'everyone';
+  discordButton?: boolean;
 }
 
 const db = (): mongoose.mongo.Db | undefined => mongoose.connection.db;
@@ -94,6 +97,13 @@ async function videoPosted(_id: mongoose.Types.ObjectId, fileId: string): Promis
 const tooBig = (error: unknown): boolean =>
   error instanceof Error && /entity too large|40005|too large/i.test(error.message);
 
+/** SDK secondary logo, sent with the post (works before the website is online). */
+const LOGO_NAME = 'sdk-logo.png';
+const logoFile = (): AttachmentBuilder =>
+  new AttachmentBuilder(path.join(ASSETS_DIR, 'branding', 'sdk-logo-secondary.png'), {
+    name: LOGO_NAME,
+  });
+
 async function announcementChannel(ctx: BotContext): Promise<GuildTextBasedChannel> {
   const id = findChannel(ctx.guild, 'announcement');
   if (id === '')
@@ -134,20 +144,26 @@ function buildMessage(
         ? { roles: [ctx.guild.roles.sdkMember] }
         : { parse: [] };
 
-  const components = isHttps(link)
-    ? [
-        new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder()
-            .setStyle(ButtonStyle.Link)
-            .setURL(link)
-            .setLabel(isPublic ? 'Read on the SDK website' : 'Read in the Member Portal'),
-        ),
-      ]
-    : [];
+  const showButton = a.discordButton !== false; // older announcements have no setting: show it
+  const components =
+    showButton && isHttps(link)
+      ? [
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Link)
+              .setURL(link)
+              .setLabel(isPublic ? 'Read on the SDK website' : 'Read in the Member Portal'),
+          ),
+        ]
+      : [];
+
+  // Link as text when the button cannot be shown, and always for members-only / staff (it is the only way in).
+  const linkLine =
+    (showButton && components.length === 0) || (!showButton && !isPublic) ? `\n\n${link}` : '';
 
   if (a.discordStyle === 'plain') {
-    const bsl = isPublic && (a.bslVideoState ?? 'none') !== 'none' ? '\n\n🤟 BSL version below' : '';
-    const linkLine = components.length === 0 ? `\n\n${link}` : '';
+    const bsl =
+      isPublic && (a.bslVideoState ?? 'none') !== 'none' ? '\n\n🤟 BSL version below' : '';
     return {
       content: cut(
         `${mention ? `${mention}\n` : ''}**${a.title}**\n${text}${bsl}${linkLine}`,
@@ -158,15 +174,15 @@ function buildMessage(
     };
   }
 
-  const logo = `${site}/brand/sdk-logo-secondary.png`;
   const embed = new EmbedBuilder()
     .setColor(COLOURS.brand)
     .setAuthor({
       name: `Scotland Deaf Karting · ${a.category}`,
-      ...(isHttps(logo) ? { iconURL: logo } : {}),
+      iconURL: `attachment://${LOGO_NAME}`,
     })
+    .setThumbnail(`attachment://${LOGO_NAME}`)
     .setTitle(cut(a.title, 256))
-    .setDescription(cut(text, 3800) + (components.length === 0 ? `\n\n${link}` : ''))
+    .setDescription(cut(text, 3800) + linkLine)
     .setFooter({ text: 'Drive • Communicate • Belong' })
     .setTimestamp(new Date());
   if (isPublic && a.bslVideoState !== 'none' && a.bslVideoState !== undefined)
@@ -214,17 +230,19 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
       const msg = await channel.messages.fetch(a.discordMessageId).catch(() => null);
       if (msg) {
         const { content, embeds, components } = buildMessage(ctx, a, job, allowEveryone, false);
+        const isEmbed = a.discordStyle !== 'plain';
+        // Keep the logo (embed only) and the posted video unless it was replaced or removed.
+        const keep = msg.attachments.filter((file) =>
+          file.name === LOGO_NAME ? isEmbed : !video && a.bslVideoState !== 'none',
+        );
+        const hasLogo = keep.some((file) => file.name === LOGO_NAME);
         await msg.edit({
           content: content ?? null,
           embeds: embeds ?? [],
           components: components ?? [],
           allowedMentions: { parse: [] },
-          // New video: replace the old one. Video removed on the website: take it off. Otherwise keep what is there.
-          ...(video
-            ? { files, attachments: [] }
-            : a.bslVideoState === 'none'
-              ? { attachments: [] }
-              : {}),
+          attachments: [...keep.values()],
+          files: [...(isEmbed && !hasLogo ? [logoFile()] : []), ...files],
         });
         await col.updateOne({ _id }, { $set: { discordState: 'posted', discordError: null } });
         if (video) await videoPosted(_id, a.bslVideoFileId!);
@@ -233,7 +251,11 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<void> {
       // The message was removed in Discord: post it again below.
     }
 
-    const sent = await channel.send({ ...buildMessage(ctx, a, job, allowEveryone, true), files });
+    const logo = a.discordStyle !== 'plain' ? [logoFile()] : [];
+    const sent = await channel.send({
+      ...buildMessage(ctx, a, job, allowEveryone, true),
+      files: [...logo, ...files],
+    });
     await col.updateOne(
       { _id },
       { $set: { discordMessageId: sent.id, discordState: 'posted', discordError: null } },
