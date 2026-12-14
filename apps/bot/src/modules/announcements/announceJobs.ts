@@ -159,9 +159,9 @@ function buildMessage(
   const linkLine =
     (showButton && components.length === 0) || (!showButton && !isPublic) ? `\n\n${link}` : '';
 
+  const bsl = isPublic && (a.bslVideoState ?? 'none') !== 'none' ? '\n\n**BSL video below**' : '';
+
   if (a.discordStyle === 'plain') {
-    const bsl =
-      isPublic && (a.bslVideoState ?? 'none') !== 'none' ? '\n\n🤟 BSL version below' : '';
     return {
       content: cut(
         `${mention ? `${mention}\n` : ''}**${a.title}**\n${text}${bsl}${linkLine}`,
@@ -180,11 +180,9 @@ function buildMessage(
     })
     .setThumbnail(`attachment://${LOGO_NAME}`)
     .setTitle(cut(a.title, 256))
-    .setDescription(cut(text, 3800) + linkLine)
+    .setDescription(cut(text, 3800) + bsl + linkLine)
     .setFooter({ text: 'Drive • Communicate • Belong' })
     .setTimestamp(new Date());
-  if (isPublic && a.bslVideoState !== 'none' && a.bslVideoState !== undefined)
-    embed.addFields({ name: '🤟 BSL version', value: 'Press play on the video below.' });
   return { ...(mention ? { content: mention } : {}), embeds: [embed], components, allowedMentions };
 }
 
