@@ -208,9 +208,36 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
               </span>,
               t.enteredBy || '—',
               t.receiptNo ? (
-                <Link key="r" href={`/staff/finance/receipts/${t.receiptNo}`} className="font-mono text-xs text-saltire hover:underline">
-                  {t.receiptNo}
-                </Link>
+                <details key="r" className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1 font-mono text-xs text-saltire hover:underline [&::-webkit-details-marker]:hidden">
+                    {t.receiptNo}
+                    <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+                      ▾
+                    </span>
+                  </summary>
+                  <ul className="mt-1.5 w-max space-y-0.5 rounded-lg bg-mist p-1 text-xs font-semibold ring-1 ring-slate-300">
+                    <li>
+                      <Link
+                        href={`/staff/finance/invoices?kind=rec&fy=${t.financialYear}&doc=${t.receiptNo}`}
+                        className="block rounded px-2.5 py-1.5 hover:bg-blue-50"
+                      >
+                        View receipt
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href={`/staff/finance/receipts/${t.receiptNo}`} className="block rounded px-2.5 py-1.5 hover:bg-blue-50">
+                        Print / Save PDF
+                      </Link>
+                    </li>
+                    {access.manage && (
+                      <li>
+                        <Link href={`/staff/finance/transactions/${t.txId}#edit`} className="block rounded px-2.5 py-1.5 hover:bg-blue-50">
+                          Edit (name, amount, details)
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                </details>
               ) : (
                 '—'
               ),

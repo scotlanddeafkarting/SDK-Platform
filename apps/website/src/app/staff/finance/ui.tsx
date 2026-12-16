@@ -19,10 +19,11 @@ export const FINANCE_TABS = [
   { href: '/staff/finance/integrations', label: 'Google Sheet' },
 ];
 
-export function FinanceTabs({ current }: { current: string }) {
+/** Finance section tabs. The Google Sheet bar shows on the main lists only, not on single records. */
+export function FinanceTabs({ current, sync = true }: { current: string; sync?: boolean }) {
   return (
     <>
-    <SyncBar current={current} />
+    {sync && <SyncBar current={current} />}
     <nav aria-label="Finance sections" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
       {FINANCE_TABS.map((t) => {
         const on = t.href === current;

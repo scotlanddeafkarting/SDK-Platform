@@ -37,7 +37,7 @@ export default async function InvoiceDetail({
   return (
     <>
       <div className="print:hidden">
-        <FinanceTabs current="/staff/finance/invoices" />
+        <FinanceTabs current="/staff/finance/invoices" sync={false} />
         <Notice ok={sp.ok} error={sp.error} />
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
