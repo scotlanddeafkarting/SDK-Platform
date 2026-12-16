@@ -63,16 +63,28 @@ export default async function PortalSection({ params, searchParams }: { params: 
             <Card title="Status">
               <p className="mb-4"><StatusBadge status={status} /></p>
               <ol className="space-y-3">
-                {['SDK account created (Discord sign-in)', 'Membership application', 'Board review', 'Payment', 'Membership active'].map((s, i) => (
-                  <li key={s} className="flex items-center gap-3">
-                    {i === 0 ? <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" /> : <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-300 text-[10px] font-bold text-slate-400">{i + 1}</span>}
-                    <span className={i === 0 ? 'font-semibold' : 'text-slate-600'}>{s}{i === 0 && ' — done'}</span>
-                  </li>
-                ))}
+                {(() => {
+                  // How far along this person is, from their membership status.
+                  const reached = ({ application_submitted: 2, under_review: 2, awaiting_payment: 3, active: 5 } as Record<string, number>)[user.membershipStatus] ?? 1;
+                  return ['SDK account created (Discord sign-in)', 'Membership application sent', 'SDK review', 'Payment', 'Membership active'].map((s, i) => {
+                    const done = i < reached;
+                    return (
+                      <li key={s} className="flex items-center gap-3">
+                        {done ? <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" /> : <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-300 text-[10px] font-bold text-slate-400">{i + 1}</span>}
+                        <span className={done ? 'font-semibold' : 'text-slate-600'}>{s}{done && ' — done'}</span>
+                      </li>
+                    );
+                  });
+                })()}
               </ol>
             </Card>
             <Card title="Membership application">
-              <ComingSoon text="The online application form (personal details, emergency contact, guardian consent for juniors, Code of Conduct and privacy acknowledgements) is the next development phase. Fees will be set by the Board, not hard-coded." />
+              {['guest', 'application_incomplete', 'rejected', 'cancelled', 'expired'].includes(user.membershipStatus) ? (
+                <>
+                  <p className="text-sm text-slate-600">Apply online as an Adult (18+) or Junior (14–17) member. It takes about 10 minutes and saves as you go.</p>
+                  <a href="/portal/membership/apply" className="mt-4 inline-flex h-11 items-center rounded-md bg-saltire px-5 text-sm font-semibold text-white hover:bg-saltire-dark">{user.membershipStatus === 'application_incomplete' ? 'Continue my application' : 'Apply for membership'}</a>
+                </>
+              ) : <p className="text-sm text-slate-600">Your application has been sent. You will see updates here.</p>}
             </Card>
           </div>
         </>

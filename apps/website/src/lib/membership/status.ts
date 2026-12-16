@@ -1,7 +1,10 @@
-import type { MembershipStatus } from './rbac';
+import type { MembershipStatus } from '../rbac';
 
 export type PaymentTone = 'green' | 'amber' | 'red' | 'grey';
-export interface PaymentState { label: string; tone: PaymentTone }
+export interface PaymentState {
+  label: string;
+  tone: PaymentTone;
+}
 
 const DUE_SOON_DAYS = 30;
 const fmt = (d: Date) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'Europe/London' });
@@ -18,12 +21,3 @@ export function paymentState(status: MembershipStatus | undefined, paidAt?: Date
   if (days <= DUE_SOON_DAYS) return { label: `Renewal due · expires ${fmt(expiresAt)} (${days} day${days === 1 ? '' : 's'})`, tone: 'amber' };
   return { label: `Paid${paidAt ? ` ${fmt(paidAt)}` : ''} · expires ${fmt(expiresAt)}`, tone: 'green' };
 }
-
-/** Application queue stages, in order. */
-export const APPLICATION_STAGES = ['application_submitted', 'under_review', 'awaiting_payment'] as const;
-/** Allowed moves from each stage (plus Reject from any stage). */
-export const APPLICATION_NEXT: Record<(typeof APPLICATION_STAGES)[number], { to: MembershipStatus; label: string }> = {
-  application_submitted: { to: 'under_review', label: 'Start review' },
-  under_review: { to: 'awaiting_payment', label: 'Request payment' },
-  awaiting_payment: { to: 'active', label: 'Mark paid → Active' },
-};

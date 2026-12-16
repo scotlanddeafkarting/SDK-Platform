@@ -250,6 +250,7 @@ async function runJob(ctx: BotContext, job: AnnounceJob): Promise<JobResult> {
     if (tooBig(error))
       throw new Error(
         'The BSL video is too big for this Discord server (limit 10 MB without boosts). Upload a shorter or smaller video.',
+        { cause: error },
       );
     throw error;
   }
