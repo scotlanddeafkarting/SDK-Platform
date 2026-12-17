@@ -296,7 +296,9 @@ export function startAnnounceJobs(ctx: BotContext): void {
     if (busy) return;
     busy = true;
     poll(ctx)
-      .catch((error: unknown) => ctx.logger.warn({ err: error }, 'Announcement job poll failed'))
+      .catch((error: unknown) => {
+        ctx.logger.warn({ err: error }, 'Announcement job poll failed');
+      })
       .finally(() => {
         busy = false;
       });
