@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ANN_CATEGORIES, AUDIENCE_LABEL, type AnnAudience, type DiscordPing, type DiscordStyle } from '@/lib/announcements-shared';
 import { saveAnnouncement } from './actions';
 
@@ -25,6 +25,34 @@ const field = 'mt-1 block w-full rounded-md border px-3 text-sm';
 const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1');
 const LOGO = '/brand/sdk-logo-secondary.png';
 
+/**
+ * Uploads the BSL video to /api/announcements/video in parts (Vercel limits each request to 4.5 MB).
+ * Returns the stored file id, which is sent with the form.
+ */
+async function uploadVideo(file: File, onProgress: (pct: number) => void): Promise<string> {
+  const json = async (r: Response) => {
+    const body = (await r.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>;
+    if (!r.ok) throw new Error(body.error ?? 'Upload failed. Try again.');
+    return body;
+  };
+  const start = await json(
+    await fetch('/api/announcements/video', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ size: file.size, name: file.name }),
+    }),
+  );
+  const id = String(start.uploadId);
+  const part = Number(start.partBytes);
+  const count = Math.ceil(file.size / part);
+  for (let n = 0; n < count; n++) {
+    await json(await fetch(`/api/announcements/video?id=${id}&n=${n}`, { method: 'PUT', body: file.slice(n * part, (n + 1) * part) }));
+    onProgress(Math.round(((n + 1) / count) * 100));
+  }
+  const done = await json(await fetch(`/api/announcements/video?id=${id}&finish=1`, { method: 'POST' }));
+  return String(done.fileId);
+}
+
 /** Bold (**text**) shown as bold in the website / portal preview. Text only — never HTML. */
 function Rich({ text }: { text: string }) {
   return (
@@ -43,6 +71,25 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
   const [videoSrc, setVideoSrc] = useState('');
   const [videoError, setVideoError] = useState('');
   const [removeVideo, setRemoveVideo] = useState(false);
+  const [uploading, setUploading] = useState<number | null>(null); // % while the video uploads
+  const uploadRef = useRef<HTMLInputElement>(null);
+  /** With a new video: upload it first, put its id in the form, then submit again with the same button. */
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    if (!newVideo || uploadRef.current?.value) return;
+    e.preventDefault();
+    if (uploading !== null) return;
+    const form = e.currentTarget;
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    setVideoError('');
+    setUploading(0);
+    uploadVideo(newVideo, setUploading)
+      .then((fileId) => {
+        if (uploadRef.current) uploadRef.current.value = fileId;
+        form.requestSubmit(submitter ?? undefined);
+      })
+      .catch((err: unknown) => setVideoError(err instanceof Error ? err.message : 'Upload failed. Try again.'))
+      .finally(() => setUploading(null));
+  };
   useEffect(
     () => () => {
       if (videoSrc) URL.revokeObjectURL(videoSrc);
@@ -59,6 +106,7 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
       setVideoSrc('');
       return false;
     }
+    if (uploadRef.current) uploadRef.current.value = ''; // a new choice must be uploaded again
     setNewVideo(file);
     setVideoSrc(file ? URL.createObjectURL(file) : '');
     return true;
@@ -109,9 +157,14 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
 
   return (
     <div className="flex flex-wrap items-start gap-5">
-      <form action={saveAnnouncement} className="min-w-0 flex-[1_1_520px] space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <form
+        action={saveAnnouncement}
+        onSubmit={onSubmit}
+        className="min-w-0 flex-[1_1_520px] space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
+      >
         <h2 className="font-display text-sm font-bold uppercase tracking-wide text-ink">{v.id ? 'Edit announcement' : 'Write'}</h2>
         {v.id && <input type="hidden" name="id" value={v.id} />}
+        <input ref={uploadRef} type="hidden" name="videoUpload" defaultValue="" />
         <label className="block text-sm font-semibold">
           Title <span className="font-normal text-slate-500">({v.title.length}/150)</span>
           <input
@@ -159,16 +212,19 @@ export function AnnouncementForm({ initial, canEveryone }: { initial: AnnFormVal
             <input
               id="bslVideo"
               type="file"
-              name="bslVideo"
               accept="video/mp4,video/quicktime,video/webm"
               disabled={!isPublic}
               onChange={(e) => {
-                if (!pickVideo(e.target.files?.[0] ?? null)) e.target.value = ''; // too big: clear the box so it is not sent
+                if (!pickVideo(e.target.files?.[0] ?? null)) e.target.value = ''; // too big: clear the box
               }}
               className="mt-1 block w-full text-sm font-normal file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-saltire file:px-3 file:font-semibold file:text-white disabled:opacity-50"
             />
             <span className="mt-1 block text-xs font-normal text-slate-500">
-              {!isPublic ? 'Public announcements only.' : videoError || 'MP4, MOV or WebM · max 10 MB (about 1–2 minutes).'}
+              {!isPublic
+                ? 'Public announcements only.'
+                : uploading !== null
+                  ? `Uploading video… ${uploading}%`
+                  : videoError || 'MP4, MOV or WebM · max 10 MB (about 1–2 minutes).'}
             </span>
             {v.bslVideoName && !newVideo && (
               <label className="mt-1 flex items-center gap-2 text-xs font-normal">

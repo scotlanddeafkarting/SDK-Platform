@@ -1,9 +1,11 @@
 import 'server-only';
 import { isValidObjectId } from 'mongoose';
+import { after } from 'next/server';
 import { audit } from '../audit';
 import { can, type CurrentUser } from '../auth/session';
 import { connectDb } from '../db';
 import { Account } from '../models';
+import { pushTo } from '../push';
 import { open } from './crypto';
 import type { Medical } from './form';
 import { MembershipApplication, MembershipMedical, type ApplicationDoc } from './models';
@@ -17,6 +19,16 @@ import { MembershipApplication, MembershipMedical, type ApplicationDoc } from '.
 export const QUEUE_STAGES = ['submitted', 'info', 'approved', 'paid_claimed'] as const;
 const who = (u: CurrentUser) => u.displayName || u.username;
 const note = (text: string, u: CurrentUser) => ({ at: new Date(), text, by: who(u) });
+/** Phone alert to the applicant. General wording only: it shows on the lock screen. */
+const tellApplicant = (accountId: string) =>
+  after(() =>
+    pushTo([accountId], 'membership', {
+      title: 'SDK membership',
+      body: 'Your membership application has an update. Open the Member Portal to see it.',
+      url: '/portal/membership',
+      tag: 'sdk-membership',
+    }),
+  );
 
 export const canReview = (u: CurrentUser, app: Pick<ApplicationDoc, 'category'>) =>
   app.category === 'junior' ? can(u, 'safeguarding.manage') || can(u, 'members.approve') : can(u, 'members.approve');
@@ -57,6 +69,7 @@ export async function approve(u: CurrentUser, id: string, sg?: { method: string;
   app.approvedBy = who(u);
   await app.save();
   await setAccount(app.accountId, 'awaiting_payment');
+  tellApplicant(app.accountId);
   await audit({
     actorAccountId: u.accountId,
     actorDiscordId: u.discordId,
@@ -76,6 +89,7 @@ export async function requestInfo(u: CurrentUser, id: string, items: string[], m
   app.history.push(note(`Asked for more information: ${items.join(', ')}`, u));
   await app.save();
   await setAccount(app.accountId, 'application_incomplete');
+  tellApplicant(app.accountId);
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'membership.info_requested', targetId: app.applicationNo, after: { items } });
 }
 
@@ -89,6 +103,7 @@ export async function decline(u: CurrentUser, id: string, reason: string, messag
   app.history.push(note('Declined', u));
   await app.save();
   await setAccount(app.accountId, 'rejected');
+  tellApplicant(app.accountId);
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'membership.application_declined', targetId: app.applicationNo, reason });
 }
 

@@ -348,6 +348,30 @@ function SignaturePad({ saved, onSaved, onCleared }: { saved: boolean; onSaved: 
   );
 }
 
+/** Upload limit per request is 4.5 MB on Vercel, so photos are shrunk in the browser first. PDFs must already be small. */
+const MAX_SEND = 4 * 1024 * 1024;
+async function shrinkForUpload(file: File): Promise<File> {
+  if (file.type === 'application/pdf') {
+    if (file.size > 2 * 1024 * 1024) throw new Error('PDFs must be under 2 MB. Take a photo of the page instead.');
+    return file;
+  }
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85));
+    if (blob) return new File([blob], 'consent.jpg', { type: 'image/jpeg' });
+  } catch {
+    /* browser can't read it (e.g. HEIC on some phones): send as it is if small enough */
+  }
+  if (file.size > MAX_SEND) throw new Error('That photo is too large. Take it again at a lower size, or use a JPG.');
+  return file;
+}
+
 function ConsentUpload({ saved, onSaved }: { saved: boolean; onSaved: () => void }) {
   const [msg, setMsg] = useState('');
   const [pending, start] = useTransition();
@@ -355,11 +379,11 @@ function ConsentUpload({ saved, onSaved }: { saved: boolean; onSaved: () => void
     <div className="mt-3">
       <ol className="list-decimal space-y-1 pl-5 text-sm"><li>Open the consent page. The junior’s name and application are already on it.</li><li>Print it, tick the media choices and sign it.</li><li>Take a clear photo of it, or scan it, and upload it here.</li></ol>
       <a href="/portal/membership/apply/consent" target="_blank" rel="noopener" className="mt-3 inline-flex h-10 items-center rounded-md border px-4 text-sm font-semibold">Open consent page to print</a>
-      <form className="mt-3 flex flex-wrap items-center gap-3" action={(fd) => start(async () => { const r = await uploadConsentAction(fd); if (r.ok) { setMsg(`✓ ${r.name} uploaded`); onSaved(); } else setMsg(r.error ?? 'Upload failed'); })}>
+      <form className="mt-3 flex flex-wrap items-center gap-3" action={(fd) => start(async () => { const file = fd.get('page'); if (!(file instanceof File) || file.size === 0) { setMsg('Choose a photo or PDF first.'); return; } let page: File; try { page = await shrinkForUpload(file); } catch (e) { setMsg(e instanceof Error ? e.message : 'Upload failed'); return; } const send = new FormData(); send.set('page', page, file.name); const r = await uploadConsentAction(send); if (r.ok) { setMsg(`✓ ${r.name} uploaded`); onSaved(); } else setMsg(r.error ?? 'Upload failed'); })}>
         <input type="file" name="page" required accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" className="text-sm" />
         <button type="submit" disabled={pending} className="h-10 rounded-md bg-saltire px-4 text-sm font-semibold text-white disabled:opacity-50">{pending ? 'Uploading…' : 'Upload'}</button>
       </form>
-      <p className="mt-1 text-xs text-slate-500">JPG, PNG or PDF, up to 5 MB. Only the Safeguarding Officer and Membership Officer can see it.</p>
+      <p className="mt-1 text-xs text-slate-500">Photo (JPG or PNG) or PDF up to 2 MB. Only the Safeguarding Officer and Membership Officer can see it.</p>
       {(msg || saved) && <p className={`mt-1 text-sm font-semibold ${msg && !msg.startsWith('✓') ? 'text-red-600' : 'text-emerald-700'}`}>{msg || '✓ Signed page uploaded'}</p>}
     </div>
   );

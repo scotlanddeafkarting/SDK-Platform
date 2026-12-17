@@ -1,9 +1,12 @@
 import 'server-only';
+import { after } from 'next/server';
 import sharp from 'sharp';
 import { audit } from '../audit';
 import type { CurrentUser } from '../auth/session';
 import { connectDb } from '../db';
 import { Account } from '../models';
+import { accountsWithPermission, pushTo } from '../push';
+import type { Permission } from '../rbac';
 import { open, seal } from './crypto';
 import { checkAll, checkStep, emptyForm, STEPS, type ApplicationForm, type Medical, type StepKey } from './form';
 import { MembershipApplication, MembershipMedical, MembershipSignature, nextApplicationNo, type ApplicationDoc } from './models';
@@ -182,6 +185,16 @@ export async function submitApplication(user: CurrentUser): Promise<Record<strin
   app.history.push(history(again ? 'Updated and sent again by the applicant' : 'Application submitted', by(user)));
   await app.save();
   await Account.updateOne({ sdkAccountId: user.accountId }, { $set: { membershipStatus: 'application_submitted', membershipCategory: app.category } });
+  // Phone alert to whoever reviews it: Safeguarding Officer for juniors, Membership Officer for adults. No names on the lock screen.
+  const reviewers: Permission[] = app.category === 'junior' ? ['safeguarding.manage'] : ['members.approve'];
+  after(async () =>
+    pushTo(await accountsWithPermission(reviewers), 'staff', {
+      title: 'SDK staff',
+      body: 'A membership application is waiting for review.',
+      url: '/staff/members/applications',
+      tag: 'sdk-applications',
+    }),
+  );
   await audit({
     actorAccountId: user.accountId,
     actorDiscordId: user.discordId,

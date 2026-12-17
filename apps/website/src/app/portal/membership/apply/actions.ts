@@ -48,7 +48,7 @@ export async function uploadConsentAction(form: FormData): Promise<{ ok: boolean
   const user = await requireUser();
   const file = form.get('page');
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: 'Choose a photo or PDF first.' };
-  if (file.size > 5 * 1024 * 1024) return { ok: false, error: 'The file must be under 5 MB.' };
+  if (file.size > 4 * 1024 * 1024) return { ok: false, error: 'The file is too large. Take the photo again at a lower size.' };
   try { await saveGuardianSignature(user, 'upload', Buffer.from(await file.arrayBuffer())); return { ok: true, name: file.name.slice(0, 80) }; }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'Upload failed' }; }
 }

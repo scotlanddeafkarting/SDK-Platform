@@ -29,6 +29,7 @@ export interface AnnouncementDoc {
   bslVideoFileId?: string | null; // waiting in GridFS for Guardian
   bslVideoName?: string | null;
   bslVideoState: 'none' | 'waiting' | 'posted';
+  pushedAt?: Date | null; // phone notification sent (only once per announcement)
   status: 'draft' | 'published';
   publishAt?: Date | null; // set = scheduled until this time
   featured: boolean;
@@ -55,6 +56,7 @@ const schema = new Schema<AnnouncementDoc>(
     bslVideoFileId: { type: String, maxlength: 32, default: null },
     bslVideoName: { type: String, maxlength: 120, default: null },
     bslVideoState: { type: String, enum: ['none', 'waiting', 'posted'], default: 'none' },
+    pushedAt: { type: Date, default: null },
     status: {
       type: String,
       enum: ['draft', 'published'],

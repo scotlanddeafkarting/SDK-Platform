@@ -1,12 +1,14 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '@/lib/audit';
 import { can, requirePermission } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
-import { deleteVideo, guardianDb, MAX_VIDEO_BYTES, saveVideo } from '@/lib/announcement-media';
+import { claimVideo, deleteVideo, guardianDb } from '@/lib/announcement-media';
+import { accountsForAudience, pushTo } from '@/lib/push';
 import { ANN_AUDIENCES, ANN_CATEGORIES, Announcement, DISCORD_PINGS, DISCORD_STYLES, type AnnouncementDoc } from '@/lib/announcements';
 
 const PERM = 'announcements.manage' as const;
@@ -100,11 +102,10 @@ export async function saveAnnouncement(formData: FormData): Promise<void> {
   if (d.intent === 'schedule' && (!d.publishAt || d.publishAt.getTime() < Date.now())) throw new Error('Choose a future date and time to schedule.');
   if (d.audience !== 'everyone' && d.toWebsite) d.toWebsite = false; // the public News page is for public announcements only
   if (!d.toWebsite && !d.toPortal && !d.toDiscord) throw new Error('Choose at least one place to send it.');
-  const video = formData.get('bslVideo');
-  const newVideo = video instanceof File && video.size > 0 ? video : null;
+  // The video was already uploaded in parts by the browser (/api/announcements/video); this is its file id.
+  const newVideo = typeof raw.videoUpload === 'string' && isValidObjectId(raw.videoUpload) ? raw.videoUpload : null;
   if (newVideo && d.audience !== 'everyone') throw new Error('A BSL video can only go with a public announcement (the Discord channel is public).');
   if (newVideo && !d.toDiscord) throw new Error('The BSL video is posted to Discord: tick Discord, or remove the video.');
-  if (newVideo && newVideo.size > MAX_VIDEO_BYTES) throw new Error('The BSL video must be 10 MB or smaller (Discord limit).');
   if (d.discordPing === 'everyone' && !can(actor, 'governance.vote')) throw new Error('Only Trustees can notify @everyone. Choose @SDK Member or Nobody.');
   await connectDb();
   const { intent, ...fields } = d;
@@ -121,14 +122,16 @@ export async function saveAnnouncement(formData: FormData): Promise<void> {
       });
   if (!doc) return;
   // BSL video: a new upload replaces the old one. "Remove" takes it off; Guardian removes it from the Discord post on the next edit.
+  // Claim the new video first, so the old one is only deleted once the new one is safely attached.
+  const claimed = newVideo ? await claimVideo(newVideo, actor.accountId, String(doc._id)) : null;
   if (newVideo || raw.removeVideo === 'on') {
     await deleteVideo(doc.bslVideoFileId);
     doc.bslVideoFileId = null;
     doc.bslVideoName = null;
     doc.bslVideoState = 'none';
   }
-  if (newVideo) {
-    const v = await saveVideo(newVideo, String(doc._id));
+  if (claimed) {
+    const v = claimed;
     doc.bslVideoFileId = v.fileId;
     doc.bslVideoName = v.name;
     doc.bslVideoState = 'waiting';
@@ -143,7 +146,17 @@ export async function saveAnnouncement(formData: FormData): Promise<void> {
     doc.discordState = 'none';
     doc.discordMessageId = null; // the job carries the id Guardian deletes
   } else doc.discordState = 'none';
+  // Phone notification once, when it goes live now and is in the Member Portal. Scheduled posts don't send one (no timer on Vercel).
+  const sendPush = intent === 'publish' && d.toPortal && !doc.pushedAt;
+  if (sendPush) doc.pushedAt = new Date();
   await doc.save();
+  if (sendPush) {
+    const audience = d.audience;
+    const body = audience === 'everyone' ? d.title : 'A new announcement is in the Member Portal.'; // members / staff titles stay off the lock screen
+    after(async () =>
+      pushTo(await accountsForAudience(audience), 'announcements', { title: 'SDK announcement', body, url: '/portal/notifications', tag: 'sdk-announcement' }),
+    );
+  }
   await audit({
     actorAccountId: actor.accountId,
     actorDiscordId: actor.discordId,
