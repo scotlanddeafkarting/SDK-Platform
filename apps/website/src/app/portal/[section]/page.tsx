@@ -12,6 +12,7 @@ import { hasMemberAccess } from '@/lib/member-access';
 
 import { MEMBERSHIP_STATUS_LABELS } from '@/lib/rbac';
 import { SectionTabs } from '@/components/SectionTabs';
+import { MembershipPanel } from '../membership/MembershipPanel';
 
 const TAB_SETS: Record<string, { href: string; label: string }[]> = {
   membership: [{ href: '/portal/membership', label: 'Membership' }, { href: '/portal/card', label: 'Digital Card' }, { href: '/portal/discipline', label: 'Status' }],
@@ -20,7 +21,7 @@ const TAB_SETS: Record<string, { href: string; label: string }[]> = {
 };
 const TAB_OF: Record<string, string> = { membership: 'membership', card: 'membership', discipline: 'membership', events: 'events', registration: 'events', results: 'results', statistics: 'results' };
 
-export default async function PortalSection({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{practice?:string;photo?:string}> }) {
+export default async function PortalSection({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{practice?:string;photo?:string;paid?:string;error?:string}> }) {
   const { section } = await params;
   const user = await requireUser();
   const status = MEMBERSHIP_STATUS_LABELS[user.membershipStatus];
@@ -78,14 +79,7 @@ export default async function PortalSection({ params, searchParams }: { params: 
                 })()}
               </ol>
             </Card>
-            <Card title="Membership application">
-              {['guest', 'application_incomplete', 'rejected', 'cancelled', 'expired'].includes(user.membershipStatus) ? (
-                <>
-                  <p className="text-sm text-slate-600">Apply online as an Adult (18+) or Junior (14–17) member. It takes about 10 minutes and saves as you go.</p>
-                  <a href="/portal/membership/apply" className="mt-4 inline-flex h-11 items-center rounded-md bg-saltire px-5 text-sm font-semibold text-white hover:bg-saltire-dark">{user.membershipStatus === 'application_incomplete' ? 'Continue my application' : 'Apply for membership'}</a>
-                </>
-              ) : <p className="text-sm text-slate-600">Your application has been sent. You will see updates here.</p>}
-            </Card>
+            <MembershipPanel user={user} flash={await searchParams} />
           </div>
         </>
       );

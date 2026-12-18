@@ -15,6 +15,7 @@ export const FINANCE_TABS = [
   { href: '/staff/finance', label: 'Overview' },
   { href: '/staff/finance/transactions', label: 'Transactions' },
   { href: '/staff/finance/invoices', label: 'Invoices & Receipts' },
+  { href: '/staff/finance/membership', label: 'Membership payments' },
   { href: '/staff/finance/budgets', label: 'Budgets' },
   { href: '/staff/finance/integrations', label: 'Google Sheet' },
 ];

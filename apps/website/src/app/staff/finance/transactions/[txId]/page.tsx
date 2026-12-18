@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Card, DataTable, PageTitle, StatusBadge } from '@/components/dashboard';
+import { ShrinkPhotoInput } from '@/components/ShrinkPhotoInput';
 import { connectDb } from '@/lib/db';
 import { requireFinance } from '@/lib/finance/access';
 import { METHOD_LABEL, STATUS_LABEL, categoryLabel } from '@/lib/finance/constants';
@@ -151,9 +152,8 @@ export default async function TransactionDetail({
           <form action={uploadProof} className="mt-4 flex flex-wrap items-end gap-3">
             <input type="hidden" name="txId" value={t.txId} />
             <label className="text-xs font-semibold">
-              Photo or PDF (max 5 MB — photos are shrunk automatically)
-              <input
-                type="file"
+              Photo or PDF (photos are shrunk automatically · PDF max 2 MB)
+              <ShrinkPhotoInput
                 name="proof"
                 required
                 accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
