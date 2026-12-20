@@ -48,7 +48,7 @@ interface UploadSession {
   createdAt: Date;
 }
 
-async function cleanUp() {
+export async function cleanUp() {
   const db = await guardianDb();
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
   const old = await db
@@ -137,4 +137,25 @@ export async function claimVideo(fileId: string, accountId: string, announcement
 export async function deleteVideo(fileId?: string | null): Promise<void> {
   if (!fileId || !mongoose.isValidObjectId(fileId)) return;
   await (await bucket()).delete(new mongoose.Types.ObjectId(fileId)).catch(() => undefined); // already gone is fine
+}
+
+/**
+ * Daily sweep of stored BSL videos (older than 1 day). A video is kept only while an announcement
+ * still needs it: attached and not yet posted to Discord (drafts and scheduled posts keep theirs).
+ * Deleted: uploads never saved, videos of deleted announcements, replaced videos, and copies
+ * left behind after posting. Returns how many were deleted and the space freed.
+ */
+export async function sweepVideos(isNeeded: (fileId: string) => Promise<boolean>): Promise<{ deleted: number; freedMb: number }> {
+  await cleanUp();
+  const b = await bucket();
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  let deleted = 0;
+  let bytes = 0;
+  for await (const f of b.find({ uploadDate: { $lt: dayAgo } })) {
+    if (await isNeeded(String(f._id))) continue;
+    await b.delete(f._id).catch(() => undefined);
+    deleted++;
+    bytes += f.length;
+  }
+  return { deleted, freedMb: Math.round((bytes / 1048576) * 10) / 10 };
 }

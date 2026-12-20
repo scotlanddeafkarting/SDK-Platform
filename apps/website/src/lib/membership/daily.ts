@@ -1,4 +1,6 @@
 import 'server-only';
+import { sweepVideos } from '../announcement-media';
+import { Announcement } from '../announcements';
 import { audit } from '../audit';
 import { connectDb } from '../db';
 import { Account } from '../models';
@@ -10,6 +12,7 @@ import { queueMemberRole } from './discord-role';
  *  - Reminders 30 and 7 days before expiry (once each per expiry date).
  *  - On or after the expiry date the Treasurer entered: status Expired, Discord member role removed
  *    (Guest given back by SDK Guardian), and the member is told.
+ *  - Clean-up of stored BSL videos that no announcement needs any more.
  */
 const DAY = 86400000;
 const REMINDER_DAYS = [30, 7];
@@ -72,5 +75,13 @@ export async function runDailyMembership(now = new Date()) {
       tag: 'sdk-renewal',
     });
   }
-  return { expired, reminded };
+  // 3. Stored BSL videos no announcement needs any more (keeps the free database small).
+  const videos = await sweepVideos(async (fileId) => !!(await Announcement.exists({ bslVideoFileId: fileId, bslVideoState: { $ne: 'posted' } }))).catch(
+    (e: unknown) => {
+      console.error('[cron] video sweep failed:', e instanceof Error ? e.message : e);
+      return { deleted: 0, freedMb: 0 };
+    },
+  );
+
+  return { expired, reminded, videos };
 }
