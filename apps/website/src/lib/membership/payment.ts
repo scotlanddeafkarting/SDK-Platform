@@ -8,6 +8,7 @@ import { createTransaction } from '../finance/service';
 import { Account } from '../models';
 import { accountsWithPermission, pushTo } from '../push';
 import { open, seal, type Sealed } from './crypto';
+import { queueMemberRole } from './discord-role';
 import { MembershipApplication } from './models';
 import { paymentReference, type Category } from './rules';
 
@@ -184,6 +185,10 @@ export async function confirmPayment(u: CurrentUser, id: string, input: { amount
   await Account.updateOne(
     { sdkAccountId: app.accountId },
     { $set: { membershipStatus: 'active', membershipCategory: app.category, membershipPaidAt: input.receivedOn, membershipExpiresAt: input.expiresOn } },
+  );
+  // Discord: give the SDK Member role (Guardian). Never blocks the payment being recorded.
+  await queueMemberRole({ discordId: app.discordId, active: true, category: app.category, reason: 'payment confirmed', actorName: who(u) }).catch(
+    (e: unknown) => console.error('[membership] could not queue Discord role:', e instanceof Error ? e.message : e),
   );
   await audit({
     actorAccountId: u.accountId,

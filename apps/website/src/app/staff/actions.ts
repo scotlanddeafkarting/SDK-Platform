@@ -1,4 +1,5 @@
 'use server';
+import { queueMemberRole } from '@/lib/membership/discord-role';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -65,6 +66,15 @@ export async function changeMembershipStatus(formData: FormData): Promise<void> 
     account.membershipExpiresAt = expires;
   }
   await account.save();
+  // Discord role follows the status: SDK Member while active, removed otherwise.
+  if ((before === 'active') !== (input.status === 'active'))
+    await queueMemberRole({
+      discordId: account.discordId,
+      active: input.status === 'active',
+      category: account.membershipCategory,
+      reason: `status changed to ${input.status}`,
+      actorName: actor.displayName || actor.username,
+    }).catch((e: unknown) => console.error('[membership] could not queue Discord role:', e instanceof Error ? e.message : e));
   await audit({
     actorAccountId: actor.accountId,
     actorDiscordId: actor.discordId,
