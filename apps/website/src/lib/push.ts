@@ -13,10 +13,11 @@ import { permissionsForRoles } from './roles';
  * PRIVACY: push text shows on the lock screen. Keep titles and bodies general:
  * never names, medical details, payment amounts or safeguarding notes. Details stay in the portal.
  */
-export const PUSH_TYPES = ['membership', 'announcements', 'staff'] as const;
+export const PUSH_TYPES = ['membership', 'events', 'announcements', 'staff'] as const;
 export type PushType = (typeof PUSH_TYPES)[number];
 export const PUSH_TYPE_LABEL: Record<PushType, string> = {
   membership: 'My membership (application and payment updates)',
+  events: 'My events (booking approved, event changed or cancelled)',
   announcements: 'SDK announcements',
   staff: 'Staff tasks (new applications, payments to check)',
 };
@@ -35,7 +36,7 @@ const schema = new Schema<PushDeviceDoc>(
     accountId: { type: String, required: true, index: true },
     endpoint: { type: String, required: true, unique: true, maxlength: 1000 },
     keys: { p256dh: { type: String, required: true, maxlength: 200 }, auth: { type: String, required: true, maxlength: 100 } },
-    types: { type: [String], enum: PUSH_TYPES, default: ['membership', 'announcements'] },
+    types: { type: [String], enum: PUSH_TYPES, default: ['membership', 'events', 'announcements'] },
     device: { type: String, default: '', maxlength: 80 },
     lastSentAt: { type: Date, default: null },
   },

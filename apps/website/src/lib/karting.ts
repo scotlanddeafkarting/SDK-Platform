@@ -43,9 +43,15 @@ const driverSchema = new Schema<DriverDoc>(
 );
 export const Driver: Model<DriverDoc> = (mongoose.models.Driver as Model<DriverDoc> | undefined) ?? mongoose.model<DriverDoc>('Driver', driverSchema);
 
-export interface Eligibility { ok: boolean; reasons: string[] }
+export interface Eligibility {
+  ok: boolean;
+  reasons: string[];
+}
 /** A driver may race when: active, membership active (if linked), Code of Conduct signed, emergency contact on file, and juniors have guardian consent. */
-export function eligibility(d: Pick<DriverDoc, 'active' | 'category' | 'codeOfConduct' | 'guardianConsent' | 'emergencyContact'>, membership: string | null): Eligibility {
+export function eligibility(
+  d: Pick<DriverDoc, 'active' | 'category' | 'codeOfConduct' | 'guardianConsent' | 'emergencyContact'>,
+  membership: string | null,
+): Eligibility {
   const reasons: string[] = [];
   if (!d.active) reasons.push('Driver is inactive');
   if (membership === null) reasons.push('No SDK account linked');
@@ -62,9 +68,33 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export const EVENT_TYPE_LABEL: Record<EventType, string> = { race: 'Championship race', practice: 'Practice', social: 'Social / rental', other: 'Other' };
 export const EVENT_STATUSES = ['draft', 'upcoming', 'postponed', 'cancelled', 'finished'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
-export const EVENT_STATUS_LABEL: Record<EventStatus, string> = { draft: 'Draft', upcoming: 'Upcoming', postponed: 'Postponed', cancelled: 'Cancelled', finished: 'Finished' };
+export const EVENT_STATUS_LABEL: Record<EventStatus, string> = {
+  draft: 'Draft',
+  upcoming: 'Upcoming',
+  postponed: 'Postponed',
+  cancelled: 'Cancelled',
+  finished: 'Finished',
+};
 
-export interface Registration { driverId: string; heat?: string | null; paid: boolean; checkedIn: boolean; at: Date }
+/**
+ * A place at an event. driverId is a Driver id (staff entry) or "acc:<sdkAccountId>" (member booked it).
+ * state: 'booked' counts as a place; 'pending_so' = junior waiting for the Safeguarding Officer (holds a place).
+ */
+export interface Registration {
+  driverId: string;
+  heat?: string | null;
+  paid: boolean;
+  checkedIn: boolean;
+  at: Date;
+  accountId?: string | null;
+  name?: string | null;
+  category?: DriverCategory | null;
+  state?: 'booked' | 'pending_so';
+  guardian?: { name: string; signedAt: Date; signatureId: string } | null;
+  soApproved?: { by: string; at: Date } | null;
+  claimedAt?: Date | null;
+  movedFrom?: string | null;
+}
 export interface KartEventDoc {
   _id: Types.ObjectId;
   name: string;
@@ -76,7 +106,13 @@ export interface KartEventDoc {
   feePence?: number | null;
   details?: string | null;
   registrations: Registration[];
-  waitingList: string[]; // driver ids
+  waitingList: string[]; // driver ids or "acc:<sdkAccountId>"
+  /** Short code for bank references, e.g. "P0702". */
+  payCode?: string | null;
+  accessNotes?: string | null;
+  cancelled?: { reason: string; movedTo: string | null; at: Date; by: string } | null;
+  circuitPayment?: { amountPence: number; txId: string; at: Date; by: string } | null;
+  unpaidAlertAt?: Date | null;
   createdAt: Date;
 }
 const eventSchema = new Schema<KartEventDoc>(
@@ -89,12 +125,38 @@ const eventSchema = new Schema<KartEventDoc>(
     capacity: { type: Number, required: true, min: 1, max: 500 },
     feePence: { type: Number, min: 0, default: null },
     details: { type: String, maxlength: 4000, default: null },
-    registrations: { type: [{ _id: false, driverId: String, heat: { type: String, maxlength: 30, default: null }, paid: { type: Boolean, default: false }, checkedIn: { type: Boolean, default: false }, at: Date }], default: [] },
+    registrations: {
+      type: [
+        {
+          _id: false,
+          driverId: String,
+          heat: { type: String, maxlength: 30, default: null },
+          paid: { type: Boolean, default: false },
+          checkedIn: { type: Boolean, default: false },
+          at: Date,
+          accountId: { type: String, default: null },
+          name: { type: String, maxlength: 120, default: null },
+          category: { type: String, enum: [...DRIVER_CATEGORIES, null], default: null },
+          state: { type: String, enum: ['booked', 'pending_so'], default: 'booked' },
+          guardian: { type: Schema.Types.Mixed, default: null },
+          soApproved: { type: Schema.Types.Mixed, default: null },
+          claimedAt: { type: Date, default: null },
+          movedFrom: { type: String, default: null },
+        },
+      ],
+      default: [],
+    },
     waitingList: { type: [String], default: [] },
+    payCode: { type: String, maxlength: 6, default: null },
+    accessNotes: { type: String, maxlength: 500, default: null },
+    cancelled: { type: Schema.Types.Mixed, default: null },
+    circuitPayment: { type: Schema.Types.Mixed, default: null },
+    unpaidAlertAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'kart_events' },
 );
-export const KartEvent: Model<KartEventDoc> = (mongoose.models.KartEvent as Model<KartEventDoc> | undefined) ?? mongoose.model<KartEventDoc>('KartEvent', eventSchema);
+export const KartEvent: Model<KartEventDoc> =
+  (mongoose.models.KartEvent as Model<KartEventDoc> | undefined) ?? mongoose.model<KartEventDoc>('KartEvent', eventSchema);
 
 /* ── EDKC team selection ── */
 export interface TeamSelectionDoc {
@@ -138,9 +200,28 @@ export const CHAMP_LABEL: Record<ChampKind, string> = { league: 'League Champion
 export const RESULT_STATUSES = ['finished', 'dnf', 'dns', 'dsq'] as const;
 export type ResultStatus = (typeof RESULT_STATUSES)[number];
 
-export interface RoundResult { driverId: string; position: number | null; status: ResultStatus; fastestLap: boolean; points?: number }
-export interface Round { name: string; isFinal: boolean; multiplier: number; eventId?: string | null; status: 'pending' | 'draft' | 'published'; results: RoundResult[]; publishedAt?: Date | null }
-export interface PointsTable { positions: number[]; fastestLap: number; attendance: number; tieBreak: string }
+export interface RoundResult {
+  driverId: string;
+  position: number | null;
+  status: ResultStatus;
+  fastestLap: boolean;
+  points?: number;
+}
+export interface Round {
+  name: string;
+  isFinal: boolean;
+  multiplier: number;
+  eventId?: string | null;
+  status: 'pending' | 'draft' | 'published';
+  results: RoundResult[];
+  publishedAt?: Date | null;
+}
+export interface PointsTable {
+  positions: number[];
+  fastestLap: number;
+  attendance: number;
+  tieBreak: string;
+}
 export interface ChampionshipDoc {
   _id: Types.ObjectId;
   season: number;
@@ -163,11 +244,30 @@ const champSchema = new Schema<ChampionshipDoc>(
       tieBreak: { type: String, maxlength: 300, default: '' },
     },
     rounds: {
-      type: [{
-        _id: false, name: { type: String, maxlength: 40 }, isFinal: Boolean, multiplier: { type: Number, default: 1, min: 0, max: 5 },
-        eventId: { type: String, default: null }, status: { type: String, enum: ['pending', 'draft', 'published'], default: 'pending' }, publishedAt: { type: Date, default: null },
-        results: { type: [{ _id: false, driverId: String, position: { type: Number, default: null }, status: { type: String, enum: RESULT_STATUSES, default: 'finished' }, fastestLap: { type: Boolean, default: false }, points: Number }], default: [] },
-      }],
+      type: [
+        {
+          _id: false,
+          name: { type: String, maxlength: 40 },
+          isFinal: Boolean,
+          multiplier: { type: Number, default: 1, min: 0, max: 5 },
+          eventId: { type: String, default: null },
+          status: { type: String, enum: ['pending', 'draft', 'published'], default: 'pending' },
+          publishedAt: { type: Date, default: null },
+          results: {
+            type: [
+              {
+                _id: false,
+                driverId: String,
+                position: { type: Number, default: null },
+                status: { type: String, enum: RESULT_STATUSES, default: 'finished' },
+                fastestLap: { type: Boolean, default: false },
+                points: Number,
+              },
+            ],
+            default: [],
+          },
+        },
+      ],
       default: [],
     },
     standingsPublished: { type: Boolean, default: false },
@@ -200,6 +300,8 @@ export function standings(c: Pick<ChampionshipDoc, 'rounds'>): { driverId: strin
       map.set(res.driverId, e);
     }
   });
-  const rows = [...map.entries()].map(([driverId, e]) => ({ driverId, perRound: e.perRound, total: Math.round(e.total * 10) / 10 })).sort((a, b) => b.total - a.total);
+  const rows = [...map.entries()]
+    .map(([driverId, e]) => ({ driverId, perRound: e.perRound, total: Math.round(e.total * 10) / 10 }))
+    .sort((a, b) => b.total - a.total);
   return rows.map((r) => ({ ...r, tied: r.total > 0 && rows.filter((x) => x.total === r.total).length > 1 }));
 }

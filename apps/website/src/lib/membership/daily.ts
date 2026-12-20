@@ -1,6 +1,7 @@
 import 'server-only';
 import { sweepVideos } from '../announcement-media';
 import { Announcement } from '../announcements';
+import { unpaidEventAlerts } from '../event-booking';
 import { audit } from '../audit';
 import { connectDb } from '../db';
 import { Account } from '../models';
@@ -83,5 +84,11 @@ export async function runDailyMembership(now = new Date()) {
     },
   );
 
-  return { expired, reminded, videos };
+  // 4. Events in 2 days with unpaid places: tell the Fixture & Event Officer and the Treasurer.
+  const events = await unpaidEventAlerts(now).catch((e: unknown) => {
+    console.error('[cron] unpaid event alerts failed:', e instanceof Error ? e.message : e);
+    return { alerted: 0 };
+  });
+
+  return { expired, reminded, videos, events };
 }

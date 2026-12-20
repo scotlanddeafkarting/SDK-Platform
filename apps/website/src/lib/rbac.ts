@@ -155,7 +155,8 @@ export const STAFF_SECTIONS = [
   { slug: 'leadership', label: 'Leadership & Governance', group: 'Governance', permission: 'staff.access', anyOf: ['staff.manage', 'governance.read', 'website.manage'], also: ['/staff/board', '/staff/management', '/staff/staff'], icon: 'Landmark' },
   { slug: 'meetings', label: 'Meetings & Decisions', group: 'Governance', permission: 'governance.read', also: ['/staff/voting'], icon: 'NotebookPen' },
   { slug: 'documents', label: 'Documents & Policies', group: 'Governance', permission: 'documents.manage', icon: 'FileText' },
-  { slug: 'events', label: 'Events', group: 'Racing', permission: 'events.update', icon: 'CalendarDays' },
+  // Safeguarding Officer sees Events too, to approve junior bookings.
+  { slug: 'events', label: 'Events', group: 'Racing', permission: 'staff.access', anyOf: ['events.update', 'safeguarding.manage'], icon: 'CalendarDays' },
   { slug: 'drivers', label: 'Drivers & Teams', group: 'Racing', permission: 'staff.access', anyOf: ['races.manage', 'teams.manage'], also: ['/staff/teams'], icon: 'Gauge' },
   { slug: 'championship', label: 'Championships', group: 'Racing', permission: 'championship.manage', icon: 'Trophy' },
   { slug: 'finance', label: 'Finance Management', group: 'Finance', permission: 'finance.read', icon: 'PoundSterling' },

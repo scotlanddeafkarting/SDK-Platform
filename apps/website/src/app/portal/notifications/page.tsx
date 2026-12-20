@@ -19,6 +19,7 @@ export default async function NotificationsPage() {
         publicKey={vapidPublicKey()}
         labels={{
           membership: PUSH_TYPE_LABEL.membership,
+          events: PUSH_TYPE_LABEL.events,
           announcements: PUSH_TYPE_LABEL.announcements,
           ...(user.isStaff ? { staff: PUSH_TYPE_LABEL.staff } : {}),
         }}

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { BellOff, BellRing, Share, SquarePlus } from 'lucide-react';
 
-type Type = 'membership' | 'announcements' | 'staff';
+type Type = 'membership' | 'events' | 'announcements' | 'staff';
 type State = 'loading' | 'unsupported' | 'install' | 'denied' | 'off' | 'on';
 
 function keyBytes(base64: string): Uint8Array<ArrayBuffer> {

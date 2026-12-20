@@ -1,34 +1,61 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '@/lib/audit';
-import { requirePermission } from '@/lib/auth/session';
+import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
+import { approveJuniorBooking, cancelEvent, payCodeFor } from '@/lib/event-booking';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
+import { Account } from '@/lib/models';
+import { pushTo } from '@/lib/push';
 
 const oid = z.string().refine(isValidObjectId);
 const done = (_id: string) => revalidatePath('/staff/events');
 
 export async function createEvent(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.create');
-  const d = z.object({
-    name: z.string().trim().min(2).max(120),
-    type: z.enum(EVENT_TYPES),
-    circuit: z.string().trim().min(2).max(120),
-    startsAt: z.string().min(10).transform((v) => new Date(v)).refine((v) => !Number.isNaN(v.getTime()), 'Invalid date'),
-    capacity: z.coerce.number().int().min(1).max(500),
-    fee: z.string().trim().optional(),
-    details: z.string().trim().max(4000).optional().transform((v) => v || null),
-  }).parse(Object.fromEntries(formData));
+  const d = z
+    .object({
+      name: z.string().trim().min(2).max(120),
+      type: z.enum(EVENT_TYPES),
+      circuit: z.string().trim().min(2).max(120),
+      startsAt: z
+        .string()
+        .min(10)
+        .transform((v) => new Date(v))
+        .refine((v) => !Number.isNaN(v.getTime()), 'Invalid date'),
+      capacity: z.coerce.number().int().min(1).max(500),
+      fee: z.string().trim().optional(),
+      details: z
+        .string()
+        .trim()
+        .max(4000)
+        .optional()
+        .transform((v) => v || null),
+      accessNotes: z
+        .string()
+        .trim()
+        .max(500)
+        .optional()
+        .transform((v) => v || null),
+    })
+    .parse(Object.fromEntries(formData));
   const feePence = d.fee ? parsePence(d.fee) : null;
   if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
   await connectDb();
   const { fee: _f, ...rest } = d;
-  const ev = await KartEvent.create({ ...rest, feePence });
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'event.created', targetId: String(ev._id), after: { name: d.name, startsAt: d.startsAt } });
+  const ev = await KartEvent.create({ ...rest, feePence, payCode: payCodeFor(rest) });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: 'event.created',
+    targetId: String(ev._id),
+    after: { name: d.name, startsAt: d.startsAt },
+  });
   revalidatePath('/staff/events');
   redirect(`/staff/events?id=${String(ev._id)}`);
 }
@@ -43,7 +70,15 @@ export async function setEventStatus(formData: FormData): Promise<void> {
   const before = ev.status;
   ev.status = status;
   await ev.save();
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: 'event.status_changed', targetId: id, before, after: status, reason: ev.name });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: 'event.status_changed',
+    targetId: id,
+    before,
+    after: status,
+    reason: ev.name,
+  });
   done(id);
 }
 
@@ -55,24 +90,53 @@ export async function registerDriver(formData: FormData): Promise<void> {
   if (!ev || !driver) return;
   if (ev.registrations.some((r) => r.driverId === driverId) || ev.waitingList.includes(driverId)) return;
   const full = ev.registrations.length >= ev.capacity;
-  if (full) ev.waitingList.push(driverId); else ev.registrations.push({ driverId, heat: null, paid: false, checkedIn: false, at: new Date() });
+  if (full) ev.waitingList.push(driverId);
+  else ev.registrations.push({ driverId, heat: null, paid: false, checkedIn: false, at: new Date() });
   await ev.save();
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: full ? 'event.waitlisted' : 'event.registered', targetId: id, after: driver.name });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: full ? 'event.waitlisted' : 'event.registered',
+    targetId: id,
+    after: driver.name,
+  });
   done(id);
 }
 
 export async function updateRegistration(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.update');
-  const d = z.object({ id: oid, driverId: oid, field: z.enum(['paid', 'checkedIn', 'heat', 'remove']), value: z.string().max(30).optional() }).parse(Object.fromEntries(formData));
+  const d = z
+    .object({
+      id: oid,
+      driverId: z.string().regex(/^(acc:[\w-]{6,64}|[a-f0-9]{24})$/),
+      field: z.enum(['paid', 'checkedIn', 'heat', 'remove']),
+      value: z.string().max(30).optional(),
+    })
+    .parse(Object.fromEntries(formData));
   await connectDb();
   const ev = await KartEvent.findById(d.id);
   if (!ev) return;
+  let movedUp: string | null = null;
   if (d.field === 'remove') {
     ev.registrations = ev.registrations.filter((r) => r.driverId !== d.driverId);
     ev.waitingList = ev.waitingList.filter((w) => w !== d.driverId);
     // Move the first person on the waiting list up.
     const next = ev.registrations.length < ev.capacity ? ev.waitingList.shift() : undefined;
-    if (next) ev.registrations.push({ driverId: next, heat: null, paid: false, checkedIn: false, at: new Date() });
+    if (next) {
+      const accountId = next.startsWith('acc:') ? next.slice(4) : null;
+      const acc = accountId ? await Account.findOne({ sdkAccountId: accountId }, { discordDisplayName: 1, discordUsername: 1 }).lean() : null;
+      ev.registrations.push({
+        driverId: next,
+        heat: null,
+        paid: false,
+        checkedIn: false,
+        at: new Date(),
+        accountId,
+        name: acc ? acc.discordDisplayName || acc.discordUsername : null,
+        state: 'booked',
+      });
+      if (accountId) movedUp = accountId;
+    }
   } else {
     const r = ev.registrations.find((x) => x.driverId === d.driverId);
     if (!r) return;
@@ -81,6 +145,53 @@ export async function updateRegistration(formData: FormData): Promise<void> {
   }
   ev.markModified('registrations');
   await ev.save();
-  await audit({ actorAccountId: actor.accountId, actorDiscordId: actor.discordId, action: `event.registration_${d.field}`, targetId: d.id, after: { driverId: d.driverId, value: d.value ?? null } });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: `event.registration_${d.field}`,
+    targetId: d.id,
+    after: { driverId: d.driverId, value: d.value ?? null },
+  });
+  if (movedUp) {
+    const to = movedUp;
+    after(() =>
+      pushTo([to], 'events', { title: 'SDK event', body: `A place came free: you are now booked on ${ev.name}.`, url: '/portal/events', tag: 'sdk-event' }),
+    );
+  }
   done(d.id);
+}
+
+const go = (id: string, q: string): never => redirect(`/staff/events?id=${id}&${q}`);
+const failTo = (id: string, e: unknown): never => {
+  if (e && typeof e === 'object' && 'digest' in e) throw e;
+  return go(id, `error=${encodeURIComponent(e instanceof Error ? e.message : 'Something went wrong')}`);
+};
+
+/** Safeguarding Officer approves a junior's booking (parent / guardian already signed). */
+export async function approveJuniorAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const { id, key } = z.object({ id: oid, key: z.string().max(80) }).parse(Object.fromEntries(formData));
+  try {
+    await approveJuniorBooking(user, id, key);
+  } catch (e) {
+    failTo(id, e);
+  }
+  done(id);
+  go(id, 'ok=Junior booking approved');
+}
+
+/** SDK cancels: places move to another event, or stay with the date "to be confirmed". */
+export async function cancelEventAction(formData: FormData): Promise<void> {
+  const user = await requirePermission('events.update');
+  const d = z.object({ id: oid, target: z.union([oid, z.literal('tbc')]), reason: z.string().max(300) }).parse(Object.fromEntries(formData));
+  let msg = '';
+  try {
+    const r = await cancelEvent(user, d.id, d.target, d.reason);
+    msg = r.to ? `Cancelled. ${r.moved} member(s) moved to ${r.to} and told.` : `Postponed. Places kept; ${r.moved} member(s) told.`;
+  } catch (e) {
+    failTo(d.id, e);
+  }
+  revalidatePath('/staff/events');
+  revalidatePath('/portal/events');
+  go(d.target !== 'tbc' ? d.target : d.id, `ok=${encodeURIComponent(msg)}`);
 }
