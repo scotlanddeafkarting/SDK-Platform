@@ -19,6 +19,8 @@ export interface AccountDoc {
   /** Set when staff mark the member Active. Expiry = paid + 1 year. */
   membershipPaidAt?: Date | null;
   membershipExpiresAt?: Date | null;
+  /** Renewal reminders already sent for the current expiry date (so each is sent once). */
+  renewalReminders?: { expiresAt: Date; sent: number[] } | null;
   /** Staff dashboard layout (ordered). Null = default layout. */
   dashboardWidgets?: { id: string; size: 'small' | 'wide' }[] | null;
   /** Member portal dashboard layout (ordered). Null = default layout. */
@@ -53,6 +55,7 @@ const accountSchema = new Schema<AccountDoc>(
     membershipCategory: { type: String, default: null },
     membershipPaidAt: { type: Date, default: null },
     membershipExpiresAt: { type: Date, default: null },
+    renewalReminders: { type: Schema.Types.Mixed, default: null },
     dashboardWidgets: { type: [{ _id: false, id: { type: String, maxlength: 32 }, size: { type: String, enum: ['small', 'wide'] } }], default: undefined },
     memberWidgets: { type: [{ _id: false, id: { type: String, maxlength: 32 }, size: { type: String, enum: ['small', 'wide'] } }], default: undefined },
     roles: { type: [String], default: ['guest'] },

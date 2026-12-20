@@ -39,7 +39,7 @@ export async function listQueue() {
   await connectDb();
   return MembershipApplication.find(
     { stage: { $in: [...QUEUE_STAGES] } },
-    { applicationNo: 1, category: 1, stage: 1, 'details.first': 1, 'details.surname': 1, submittedAt: 1, paymentClaimedAt: 1, accountId: 1 },
+    { applicationNo: 1, kind: 1, category: 1, stage: 1, 'details.first': 1, 'details.surname': 1, submittedAt: 1, paymentClaimedAt: 1, accountId: 1 },
   )
     .sort({ submittedAt: 1 })
     .lean();
@@ -52,7 +52,9 @@ async function load(id: string) {
   if (!app) throw new Error('Application not found');
   return app;
 }
-const setAccount = (accountId: string, status: string) => Account.updateOne({ sdkAccountId: accountId }, { $set: { membershipStatus: status } });
+/** Renewing members stay Active until their membership actually expires, so their status is not changed here. */
+const setAccount = (accountId: string, status: string) =>
+  Account.updateOne({ sdkAccountId: accountId, membershipStatus: { $ne: 'active' } }, { $set: { membershipStatus: status } });
 
 export async function approve(u: CurrentUser, id: string, sg?: { method: string; date: string; note: string }) {
   const app = await load(id);

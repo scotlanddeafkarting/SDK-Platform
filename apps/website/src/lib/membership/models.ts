@@ -22,6 +22,8 @@ export interface ApplicationDoc {
   applicationNo: string | null;
   accountId: string;
   discordId: string;
+  /** 'renewal' = an existing member renewing (prefilled from their last membership). */
+  kind: 'new' | 'renewal';
   category: Category;
   stage: AppStage;
   details: Details;
@@ -48,6 +50,7 @@ const schema = new Schema<ApplicationDoc>(
     applicationNo: { type: String, default: null },
     accountId: { type: String, required: true, index: true },
     discordId: { type: String, required: true },
+    kind: { type: String, enum: ['new', 'renewal'], default: 'new' },
     category: { type: String, enum: ['adult', 'junior'], required: true },
     stage: { type: String, enum: APP_STAGES, default: 'draft', index: true },
     details: loose,

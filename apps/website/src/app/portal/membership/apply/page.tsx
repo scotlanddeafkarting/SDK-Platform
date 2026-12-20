@@ -3,8 +3,8 @@ import { PageTitle } from '@/components/dashboard';
 import { requireUser } from '@/lib/auth/session';
 import { encryptionReady } from '@/lib/membership/crypto';
 import { STEPS } from '@/lib/membership/form';
-import { currentApplication, INFO_ITEMS, loadForm } from '@/lib/membership/service';
-import { startAction } from './actions';
+import { canRenew, currentApplication, INFO_ITEMS, lastMembership, loadForm } from '@/lib/membership/service';
+import { startAction, startRenewalAction } from './actions';
 import { ApplyWizard } from './ApplyWizard';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +16,28 @@ export default async function ApplyPage() {
   }
   const app = await currentApplication(user.accountId);
   if (app && !['draft', 'info'].includes(app.stage)) redirect('/portal/membership');
+
+  if (!app && (await lastMembership(user.accountId))) {
+    // Existing / past member: renew instead of a new application.
+    if (!(await canRenew(user.accountId))) redirect('/portal/membership');
+    return (
+      <>
+        <PageTitle title="Renew your membership" intro="Drive • Communicate • Belong." />
+        <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+          <h2 className="font-display text-3xl font-bold">Renew your SDK membership</h2>
+          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">
+            <li>Check your details, contacts and medical information. We have filled in what you told us last time.</li>
+            <li>Read the rules and sign the declaration again{' '}(and parent / guardian consent again for juniors).</li>
+            <li>SDK reviews your renewal, then you pay by bank transfer.</li>
+          </ol>
+          <p className="mt-3 text-sm text-slate-600">If you have turned 18, you will renew as an adult member.</p>
+          <form action={startRenewalAction}>
+            <button type="submit" className="mt-5 inline-flex h-11 items-center rounded-md bg-saltire px-5 text-sm font-semibold text-white hover:bg-saltire-dark">Start renewal</button>
+          </form>
+        </section>
+      </>
+    );
+  }
 
   if (!app) {
     return (
@@ -54,7 +76,7 @@ export default async function ApplyPage() {
   const editable = app.stage === 'draft' ? steps.map((s) => s.key) : [...new Set((app.infoRequest?.items ?? []).map((i) => INFO_ITEMS[i]).filter(Boolean))];
   return (
     <>
-      <PageTitle title="Membership Application 2027" intro="Join Scotland Deaf Karting. Drive • Communicate • Belong." />
+      <PageTitle title={app.kind === 'renewal' ? 'Membership renewal' : 'Membership Application 2027'} intro="Join Scotland Deaf Karting. Drive • Communicate • Belong." />
       {app.stage === 'info' && app.infoRequest && (
         <div role="alert" className="mb-5 rounded-xl border-2 border-amber-500 bg-amber-50 p-4">
           <p className="font-bold">Action needed on your application</p>

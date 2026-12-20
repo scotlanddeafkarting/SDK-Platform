@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth/session';
 import type { ApplicationForm, StepKey } from '@/lib/membership/form';
-import { saveGuardianSignature, saveStep, startApplication, submitApplication } from '@/lib/membership/service';
+import { saveGuardianSignature, saveStep, startApplication, startRenewal, submitApplication } from '@/lib/membership/service';
 
 /** Every action checks the signed-in person; the service checks the application belongs to them and can be changed. */
 
@@ -12,6 +12,18 @@ export async function startAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const category = z.enum(['adult', 'junior']).parse(form.get('category'));
   await startApplication(user, category);
+  redirect('/portal/membership/apply');
+}
+
+/** Renew: a new application prefilled from the last membership. */
+export async function startRenewalAction(): Promise<void> {
+  const user = await requireUser();
+  try {
+    await startRenewal(user);
+  } catch (e) {
+    if (e && typeof e === 'object' && 'digest' in e) throw e;
+    redirect(`/portal/membership?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not start renewal')}`);
+  }
   redirect('/portal/membership/apply');
 }
 

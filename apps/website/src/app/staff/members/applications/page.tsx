@@ -165,6 +165,11 @@ export default async function Applications({ searchParams }: { searchParams: Pro
                         >
                           {a.category.toUpperCase()}
                         </span>
+                        {a.kind === 'renewal' && (
+                          <span className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-emerald-700 ring-1 ring-emerald-400">
+                            RENEWAL
+                          </span>
+                        )}
                         <span className={`mt-1 block text-xs font-bold ${STAGE[a.stage]?.[1]}`}>{STAGE[a.stage]?.[0]}</span>
                       </span>
                     </Link>
@@ -215,6 +220,11 @@ export default async function Applications({ searchParams }: { searchParams: Pro
                         <span className={`rounded px-2 py-0.5 text-xs font-extrabold tracking-wider text-white ${junior ? 'bg-amber-700' : 'bg-saltire'}`}>
                           {junior ? 'JUNIOR MEMBER (14–17)' : 'ADULT MEMBER (18+)'}
                         </span>{' '}
+                        {app.kind === 'renewal' && (
+                          <span className="ml-1 rounded px-2 py-0.5 text-xs font-extrabold tracking-wider text-emerald-700 ring-1 ring-emerald-400">
+                            RENEWAL
+                          </span>
+                        )}
                         <span className={`ml-2 font-bold ${STAGE[app.stage]?.[1]}`}>{STAGE[app.stage]?.[0]}</span>
                       </p>
                     </div>

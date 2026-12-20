@@ -10,7 +10,7 @@ import type { Permission } from '../rbac';
 import { open, seal } from './crypto';
 import { checkAll, checkStep, emptyForm, STEPS, type ApplicationForm, type Medical, type StepKey } from './form';
 import { MembershipApplication, MembershipMedical, MembershipSignature, nextApplicationNo, type ApplicationDoc } from './models';
-import { RULE_PARTS, type Category } from './rules';
+import { ageFromDob, RULE_PARTS, type Category } from './rules';
 
 /** Stages where the applicant can still change things. */
 const EDITABLE = ['draft', 'info'] as const;
@@ -31,7 +31,7 @@ const history = (text: string, who: string) => ({ at: new Date(), text, by: who 
 /** The person's current application (not declined / withdrawn), or null. */
 export async function currentApplication(accountId: string) {
   await connectDb();
-  return MembershipApplication.findOne({ accountId, stage: { $nin: ['declined', 'withdrawn'] } }).sort({ createdAt: -1 });
+  return MembershipApplication.findOne({ accountId, stage: { $nin: ['declined', 'withdrawn', 'active'] } }).sort({ createdAt: -1 });
 }
 
 export async function startApplication(user: CurrentUser, category: Category) {
@@ -54,6 +54,64 @@ export async function startApplication(user: CurrentUser, category: Category) {
     { sdkAccountId: user.accountId, membershipStatus: { $in: ['guest', 'rejected', 'cancelled'] } },
     { $set: { membershipStatus: 'application_incomplete' } },
   );
+  return doc;
+}
+
+/** Renewal opens this many days before expiry (and any time after it has expired). */
+export const RENEWAL_OPENS_DAYS = 30;
+
+/** The person's last completed membership application, or null. */
+export async function lastMembership(accountId: string) {
+  await connectDb();
+  return MembershipApplication.findOne({ accountId, stage: 'active' }).sort({ createdAt: -1 });
+}
+
+/** Can this person renew now? (Has been a member; expiry within 30 days, or already expired.) */
+export async function canRenew(accountId: string): Promise<boolean> {
+  await connectDb();
+  const acc = await Account.findOne({ sdkAccountId: accountId }, { membershipStatus: 1, membershipExpiresAt: 1 }).lean();
+  if (!acc || !(await lastMembership(accountId))) return false;
+  if (acc.membershipStatus === 'expired') return true;
+  if (acc.membershipStatus !== 'active' || !acc.membershipExpiresAt) return false;
+  return new Date(acc.membershipExpiresAt).getTime() - Date.now() <= RENEWAL_OPENS_DAYS * 86400000;
+}
+
+/**
+ * Starts a renewal: a new application prefilled from the last membership (details, contacts, access, medical).
+ * Rules, declaration and parent / guardian consent must be done again. Category is set from age today,
+ * so a junior who has turned 18 renews as an adult. It then goes through staff review like a new application.
+ */
+export async function startRenewal(user: CurrentUser) {
+  const existing = await currentApplication(user.accountId);
+  if (existing) return existing;
+  if (!(await canRenew(user.accountId))) throw new Error('Renewal opens 30 days before your membership expires.');
+  const prev = (await lastMembership(user.accountId))!;
+  const age = ageFromDob(prev.details?.dob ?? '');
+  const category: Category = age !== null && age >= 18 ? 'adult' : prev.category;
+  const doc = await MembershipApplication.create({
+    accountId: user.accountId,
+    discordId: user.discordId,
+    kind: 'renewal',
+    category,
+    stage: 'draft',
+    details: prev.details,
+    contacts: category === 'adult' ? { ...prev.contacts, guardian: emptyForm().contacts.guardian } : prev.contacts,
+    access: prev.access,
+    declaration: { readAt: {}, agreed: false, signName: '', signedAt: null },
+    guardian: { media: {}, confirmed: false, method: 'screen', signName: '', signedAt: null, signatureId: null },
+    history: [history(`Started ${category} renewal${category !== prev.category ? ' (now an adult)' : ''}`, by(user))],
+  });
+  // Medical answers: copy the encrypted copy as it is, for the member to check.
+  const med = await MembershipMedical.findOne({ applicationId: String(prev._id) }).lean();
+  if (med) await MembershipMedical.create({ applicationId: String(doc._id), accountId: user.accountId, sealed: med.sealed });
+  await Account.updateOne({ sdkAccountId: user.accountId, membershipStatus: 'expired' }, { $set: { membershipStatus: 'application_incomplete' } });
+  await audit({
+    actorAccountId: user.accountId,
+    actorDiscordId: user.discordId,
+    action: 'membership.renewal_started',
+    targetId: String(doc._id),
+    after: { category },
+  });
   return doc;
 }
 
@@ -179,12 +237,17 @@ export async function submitApplication(user: CurrentUser): Promise<Record<strin
   }
   if (Object.keys(errors).length) return errors;
   const again = app.stage === 'info';
+  const renewal = app.kind === 'renewal';
   if (!app.applicationNo) app.applicationNo = await nextApplicationNo();
   app.stage = 'submitted';
   app.submittedAt = app.submittedAt ?? new Date();
-  app.history.push(history(again ? 'Updated and sent again by the applicant' : 'Application submitted', by(user)));
+  app.history.push(history(again ? 'Updated and sent again by the applicant' : renewal ? 'Renewal submitted' : 'Application submitted', by(user)));
   await app.save();
-  await Account.updateOne({ sdkAccountId: user.accountId }, { $set: { membershipStatus: 'application_submitted', membershipCategory: app.category } });
+  // A member renewing stays Active until their membership actually expires.
+  await Account.updateOne(
+    { sdkAccountId: user.accountId, membershipStatus: { $ne: 'active' } },
+    { $set: { membershipStatus: 'application_submitted', membershipCategory: app.category } },
+  );
   // Phone alert to whoever reviews it: Safeguarding Officer for juniors, Membership Officer for adults. No names on the lock screen.
   const reviewers: Permission[] = app.category === 'junior' ? ['safeguarding.manage'] : ['members.approve'];
   after(async () =>

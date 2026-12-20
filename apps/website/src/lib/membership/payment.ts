@@ -153,10 +153,14 @@ export async function confirmPayment(u: CurrentUser, id: string, input: { amount
   const reference = paymentReference(app.details?.first ?? '', app.details?.surname ?? '');
   const tx = await createTransaction(
     {
-      category: 'membership_new',
+      category: app.kind === 'renewal' ? 'membership_renewal' : 'membership_new',
       amountPence: input.amountPence,
       date: input.receivedOn,
-      description: `${app.category === 'junior' ? 'Junior' : 'Adult'} membership · ${app.applicationNo ?? ''} · ref ${reference}`.slice(0, 200),
+      description:
+        `${app.category === 'junior' ? 'Junior' : 'Adult'} membership${app.kind === 'renewal' ? ' renewal' : ''} · ${app.applicationNo ?? ''} · ref ${reference}`.slice(
+          0,
+          200,
+        ),
       counterparty: name.slice(0, 120),
       memberAccountId: app.accountId,
       eventRef: null,
@@ -187,9 +191,13 @@ export async function confirmPayment(u: CurrentUser, id: string, input: { amount
     { $set: { membershipStatus: 'active', membershipCategory: app.category, membershipPaidAt: input.receivedOn, membershipExpiresAt: input.expiresOn } },
   );
   // Discord: give the SDK Member role (Guardian). Never blocks the payment being recorded.
-  await queueMemberRole({ discordId: app.discordId, active: true, category: app.category, reason: 'payment confirmed', actorName: who(u) }).catch(
-    (e: unknown) => console.error('[membership] could not queue Discord role:', e instanceof Error ? e.message : e),
-  );
+  await queueMemberRole({
+    discordId: app.discordId,
+    active: true,
+    category: app.category,
+    reason: app.kind === 'renewal' ? 'renewal paid' : 'payment confirmed',
+    actorName: who(u),
+  }).catch((e: unknown) => console.error('[membership] could not queue Discord role:', e instanceof Error ? e.message : e));
   await audit({
     actorAccountId: u.accountId,
     actorDiscordId: u.discordId,
@@ -200,7 +208,7 @@ export async function confirmPayment(u: CurrentUser, id: string, input: { amount
   after(() =>
     pushTo([app.accountId], 'membership', {
       title: 'SDK membership',
-      body: 'Your payment has been confirmed. Welcome to SDK!',
+      body: app.kind === 'renewal' ? 'Your renewal has been confirmed. Thank you!' : 'Your payment has been confirmed. Welcome to SDK!',
       url: '/portal/membership',
       tag: 'sdk-membership',
     }),
@@ -213,7 +221,7 @@ export async function paymentQueue() {
   await connectDb();
   const apps = await MembershipApplication.find(
     { stage: { $in: ['approved', 'paid_claimed'] } },
-    { applicationNo: 1, category: 1, stage: 1, details: 1, approvedAt: 1, paymentClaimedAt: 1 },
+    { applicationNo: 1, kind: 1, category: 1, stage: 1, details: 1, approvedAt: 1, paymentClaimedAt: 1 },
   )
     .sort({ paymentClaimedAt: -1, approvedAt: 1 })
     .lean();
@@ -221,6 +229,7 @@ export async function paymentQueue() {
     id: String(a._id),
     applicationNo: a.applicationNo,
     category: a.category,
+    renewal: a.kind === 'renewal',
     stage: a.stage,
     name: [a.details?.first, a.details?.surname].filter(Boolean).join(' '),
     reference: paymentReference(a.details?.first ?? '', a.details?.surname ?? ''),

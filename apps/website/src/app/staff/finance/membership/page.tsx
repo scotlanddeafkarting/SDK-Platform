@@ -39,7 +39,8 @@ export default async function MembershipPayments({ searchParams }: { searchParam
                     <div>
                       <p className="font-bold text-ink">{q.name || '—'}</p>
                       <p className="text-xs text-slate-500">
-                        <span className="font-mono">{q.applicationNo}</span> · {q.category === 'junior' ? 'Junior' : 'Adult'} · approved {day(q.approvedAt)}
+                        <span className="font-mono">{q.applicationNo}</span> · {q.category === 'junior' ? 'Junior' : 'Adult'}
+                        {q.renewal ? ' · RENEWAL' : ''} · approved {day(q.approvedAt)}
                       </p>
                       <p className="mt-1 text-sm">
                         Bank reference: <strong className="font-mono">{q.reference}</strong> · Fee: <strong>{fee ? formatGBP(fee) : 'not set'}</strong>
