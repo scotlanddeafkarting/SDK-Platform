@@ -1,5 +1,6 @@
 'use server';
 import { headers } from 'next/headers';
+import { verifyTurnstile } from '@/lib/turnstile';
 import { z } from 'zod';
 import { audit } from '@/lib/audit';
 import { connectDb } from '@/lib/db';
@@ -42,6 +43,9 @@ export async function sendSafeguardingReport(_prev: ReportState, formData: FormD
   if (parsed.data.website) return { ok: true, message: 'Thank you.' };
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
   if (!allowed(ip)) return { ok: false, message: 'Too many reports from this connection. Please wait 10 minutes, or email the Safeguarding Lead directly.' };
+  const human = await verifyTurnstile(formData.get('cf-turnstile-response'), ip, 'safeguarding');
+  if (!human.ok)
+    return { ok: false, message: 'The human check did not pass. Please complete it again, then send. If you cannot, contact the Safeguarding Lead directly. If someone is in danger now, call 999.' };
   try {
     await connectDb();
     const { website: _ignored, ...data } = parsed.data;

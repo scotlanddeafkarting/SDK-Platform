@@ -1,4 +1,5 @@
 'use client';
+import { Turnstile } from '@/components/Turnstile';
 import { useActionState, useState } from 'react';
 import { CheckCircle2, Mail, MessageCircle, Send, TriangleAlert } from 'lucide-react';
 
@@ -13,6 +14,8 @@ const field = 'mt-1 w-full rounded-md border border-[#42688d] bg-[#071426] px-3 
 export function ContactForm({ topics, initialTopic }: { topics: { key: string; label: string }[]; initialTopic: string }) {
   const [state, action, pending] = useActionState<ContactState, FormData>(sendEnquiry, { ok: false, message: '' });
   const err = (k: string) => state.errors?.[k];
+  const [human, setHuman] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [method, setMethod] = useState<(typeof METHODS)[number]['key']>('email');
 
   if (state.ok) {
@@ -67,7 +70,9 @@ export function ContactForm({ topics, initialTopic }: { topics: { key: string; l
       {/* Spam trap: hidden from people and screen readers */}
       <div aria-hidden="true" className="absolute left-[-9999px]"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       <p className="text-xs text-white/60">If you are under 18, please ask a parent or guardian to contact SDK with you. Do not include medical or bank details.</p>
-      <button type="submit" disabled={pending} className="inline-flex w-fit items-center gap-2 rounded-md bg-saltire px-6 py-3 font-bold hover:bg-saltire-light disabled:opacity-60">
+      <Turnstile action="contact" resetKey={state} onStatusChange={(ok) => { setHuman(ok); if (ok) setCheckError(''); }} onError={setCheckError} />
+      {checkError && <p role="alert" className="text-sm text-red-300">{checkError}</p>}
+      <button type="submit" disabled={pending || !human} className="inline-flex w-fit items-center gap-2 rounded-md bg-saltire px-6 py-3 font-bold hover:bg-saltire-light disabled:opacity-60">
         <Send className="h-5 w-5" aria-hidden="true" /> {pending ? 'Sending…' : 'Send message'}
       </button>
     </form>

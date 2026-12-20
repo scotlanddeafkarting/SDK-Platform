@@ -1,5 +1,6 @@
 'use client';
-import { useActionState } from 'react';
+import { Turnstile } from '@/components/Turnstile';
+import { useActionState, useState } from 'react';
 import { CheckCircle2, Send, TriangleAlert } from 'lucide-react';
 import { sendSafeguardingReport, type ReportState } from './actions';
 
@@ -8,6 +9,8 @@ const field = 'mt-1 w-full rounded-md border border-[#42688d] bg-[#071426] px-3 
 export function ReportForm({ roles }: { roles: { key: string; label: string }[] }) {
   const [state, action, pending] = useActionState<ReportState, FormData>(sendSafeguardingReport, { ok: false, message: '' });
   const err = (k: string) => state.errors?.[k];
+  const [human, setHuman] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const Err = ({ k }: { k: string }) => (err(k) ? <span className="mt-1 block text-sm text-red-300">{err(k)}</span> : null);
 
   if (state.ok) {
@@ -69,7 +72,9 @@ export function ReportForm({ roles }: { roles: { key: string; label: string }[] 
         </div>
       </div>
       <div aria-hidden="true" className="absolute left-[-9999px]"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
-      <button type="submit" disabled={pending} className="inline-flex w-fit items-center gap-2 rounded-md bg-saltire px-6 py-3 font-bold hover:bg-saltire-light disabled:opacity-60">
+      <Turnstile action="safeguarding" resetKey={state} onStatusChange={(ok) => { setHuman(ok); if (ok) setCheckError(''); }} onError={setCheckError} />
+      {checkError && <p role="alert" className="text-sm text-red-300">{checkError}</p>}
+      <button type="submit" disabled={pending || !human} className="inline-flex w-fit items-center gap-2 rounded-md bg-saltire px-6 py-3 font-bold hover:bg-saltire-light disabled:opacity-60">
         <Send className="h-5 w-5" aria-hidden="true" /> {pending ? 'Sending…' : 'Send report securely'}
       </button>
     </form>

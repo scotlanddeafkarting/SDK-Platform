@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { connectDb } from '@/lib/db';
 import { ENQUIRY_TOPICS, Enquiry, type EnquiryTopic } from '@/lib/enquiries';
 import { sendContactAlert } from '@/lib/contact-alerts';
+import { verifyTurnstile } from '@/lib/turnstile';
 
 export interface ContactState { ok: boolean; message: string; errors?: Record<string, string> }
 
@@ -40,6 +41,8 @@ export async function sendEnquiry(_prev: ContactState, formData: FormData): Prom
   if (parsed.data.website) return { ok: true, message: 'Thank you. Your message has been sent.' };
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
   if (!allowed(ip)) return { ok: false, message: 'Too many messages. Please wait 10 minutes and try again.' };
+  const human = await verifyTurnstile(formData.get('cf-turnstile-response'), ip, 'contact');
+  if (!human.ok) return { ok: false, message: 'The human check did not pass. Please complete it again, then send.' };
   try {
     await connectDb();
     const { website: _ignored, ...rest } = parsed.data;

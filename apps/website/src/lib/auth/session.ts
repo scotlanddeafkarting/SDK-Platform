@@ -12,7 +12,8 @@ import { avatarUrl, randomToken } from './discord';
 
 export const SESSION_COOKIE = 'sdk_session';
 export const VIEW_COOKIE = 'sdk_view';
-const SESSION_HOURS = 8;
+/** Stay signed in for 30 days on this device (Sign out ends it straight away). */
+const SESSION_HOURS = 24 * 30;
 
 const hash = (token: string) =>
   createHash('sha256').update(`${token}.${env().SESSION_SECRET}`).digest('hex');
