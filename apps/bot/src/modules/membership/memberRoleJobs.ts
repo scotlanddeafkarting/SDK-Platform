@@ -2,7 +2,7 @@
  * Website → Guardian jobs: Discord member roles follow SDK membership.
  * When the Treasurer confirms payment (membership becomes Active) the website writes a
  * `member.role` job to `bot_jobs`. Guardian gives the SDK Member role (Junior Member for juniors)
- * and removes the other one. When membership stops being active, both are removed.
+ * and removes the other one and Guest. When membership stops being active, both are removed and Guest is given back.
  *
  * The website's membership record is the source of truth; Discord roles only reflect it.
  * If the person is not in the server yet, the job waits and runs when they join.
@@ -30,21 +30,24 @@ interface MemberRoleJob {
 
 const jobs = () => mongoose.connection.db?.collection<MemberRoleJob>('bot_jobs');
 
-/** Gives or removes the membership roles. Returns a short summary for the log. */
+/**
+ * Gives or removes the membership roles. Returns a short summary for the log.
+ * Active: SDK Member (or Junior), Guest removed. Not active: membership roles removed, Guest given back
+ * so they keep the same server access as before they joined.
+ */
 async function applyRoles(
   ctx: BotContext,
   member: GuildMember,
   job: MemberRoleJob,
 ): Promise<string> {
-  const adult = ctx.guild.roles.sdkMember;
-  const junior = ctx.guild.roles.sdkJuniorMember;
-  const want = job.active ? (job.category === 'junior' ? junior : adult) : null;
-  const remove = [adult, junior].filter((r) => r && r !== want && member.roles.cache.has(r));
+  const { sdkMember: adult, sdkJuniorMember: junior, guest } = ctx.guild.roles;
+  const want = job.active ? (job.category === 'junior' ? junior : adult) : guest;
+  const remove = [adult, junior, guest].filter((r) => r && r !== want && member.roles.cache.has(r));
   const reason = `SDK membership: ${job.reason}`.slice(0, 400);
   if (remove.length) await member.roles.remove(remove, reason);
   if (want && !member.roles.cache.has(want)) await member.roles.add(want, reason);
-  const role = want ? (job.category === 'junior' ? 'SDK Junior Member' : 'SDK Member') : null;
-  return role ? `given ${role}` : 'membership roles removed';
+  if (!job.active) return 'membership roles removed, Guest given back';
+  return `given ${job.category === 'junior' ? 'SDK Junior Member' : 'SDK Member'}, Guest removed`;
 }
 
 async function logToStaff(
