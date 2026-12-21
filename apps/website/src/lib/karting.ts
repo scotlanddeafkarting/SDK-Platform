@@ -166,6 +166,8 @@ export interface KartEventDoc {
   circuit: string;
   startsAt: Date;
   status: EventStatus;
+  /** Staff choice, off unless switched on: also show on the public website (once published). */
+  showOnWebsite?: boolean;
   capacity: number;
   feePence?: number | null;
   details?: string | null;
@@ -199,6 +201,7 @@ const eventSchema = new Schema<KartEventDoc>(
     circuit: { type: String, required: true, maxlength: 120 },
     startsAt: { type: Date, required: true, index: true },
     status: { type: String, enum: EVENT_STATUSES, default: 'draft' },
+    showOnWebsite: { type: Boolean, default: false },
     capacity: { type: Number, required: true, min: 1, max: 500 },
     feePence: { type: Number, min: 0, default: null },
     details: { type: String, maxlength: 4000, default: null },

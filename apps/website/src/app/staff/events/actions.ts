@@ -59,6 +59,28 @@ export async function setEventStatus(formData: FormData): Promise<void> {
   done(id);
 }
 
+/** Switch "Show on public website" on or off. The Member Portal and Discord do not change. */
+export async function setEventPublic(formData: FormData): Promise<void> {
+  const actor = await requirePermission('events.publish');
+  const { id, show } = z.object({ id: oid, show: z.enum(['0', '1']) }).parse(Object.fromEntries(formData));
+  const showOnWebsite = show === '1';
+  await connectDb();
+  const ev = await KartEvent.findById(id);
+  if (!ev || !!ev.showOnWebsite === showOnWebsite) return done(id);
+  ev.showOnWebsite = showOnWebsite;
+  await ev.save();
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: 'event.website_visibility_changed',
+    targetId: id,
+    before: { showOnWebsite: !showOnWebsite },
+    after: { showOnWebsite },
+    reason: ev.name,
+  });
+  done(id);
+}
+
 export async function registerDriver(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.update');
   const { id, driverId } = z.object({ id: oid, driverId: oid }).parse(Object.fromEntries(formData));

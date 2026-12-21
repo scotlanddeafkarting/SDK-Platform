@@ -277,6 +277,8 @@ export async function cancelEvent(u: CurrentUser, eventId: string, targetId: str
   if (why.length < 3) throw new Error('Give a short reason for members.');
   const ev = await loadEvent(eventId);
   if (!['upcoming', 'postponed', 'draft'].includes(ev.status)) throw new Error('This event cannot be cancelled now.');
+  // Never published: its cancellation must not appear on the public website.
+  if (ev.status === 'draft') ev.showOnWebsite = false;
   const members = await accountsOf(ev.registrations, ev.waitingList);
   let target: InstanceType<typeof KartEvent> | null = null;
   if (targetId !== 'tbc') {

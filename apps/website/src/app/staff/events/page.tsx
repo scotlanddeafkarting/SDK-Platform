@@ -26,6 +26,7 @@ import { createEvent } from './actions';
 import { EventPanel, type PanelTab } from './EventPanel';
 import { STATUS_TONE, TYPE_COLOUR } from './event-style';
 import { NewEventWizard, Stepper } from './NewEventWizard';
+import { VisibilityLabel } from './PublicSwitch';
 
 export const dynamic = 'force-dynamic';
 
@@ -225,6 +226,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                       {e.circuit}
                       {e.external ? `, ${e.external.country}` : ''}
                     </span>
+                    <VisibilityLabel ev={e} />
                     <span className="mt-3 flex items-center justify-between text-xs text-slate-600">
                       <span>{noLimit ? `${e.registrations.length} going` : `${e.registrations.length} / ${e.capacity}`}</span>
                       {alert && <span className="font-bold text-amber-700">{alert}</span>}
@@ -306,6 +308,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                 typeLabel={EVENT_TYPE_LABEL[newType]}
                 backHref={href({ new: '1', date: sp.date })}
                 payLabels={PAY_LABELS}
+                canPublish={user.permissions.includes('events.publish')}
+                startPublic={!!draft && !draft.id && draft.showOnWebsite === '1'}
                 details={
                   <EventFields
                     staff

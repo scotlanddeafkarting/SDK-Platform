@@ -25,9 +25,10 @@ const FIELDS = [
   'entryDeadline',
   'feeText',
   'docLinks',
+  'showOnWebsite',
 ] as const;
 
-export type EventDraft = Partial<EventValues> & { id?: string };
+export type EventDraft = Partial<EventValues> & { id?: string; showOnWebsite?: string };
 
 export async function saveEventDraft(fd: FormData): Promise<void> {
   const draft: Record<string, string> = {};

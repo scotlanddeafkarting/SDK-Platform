@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { CalendarDays, Clock, MapPin, Flag, Trophy, Users, AlertTriangle, Ban, History, LayoutGrid, ArrowRight, ChevronRight, Info, X, MessageSquare, Gauge } from 'lucide-react';
 import { StatsChequer } from './StatsChequer';
 import { CircuitIcon } from './icons';
+import type { PublicEvent } from '@/lib/public-events-shared';
 
-type Status='upcoming'|'postponed'|'cancelled'|'past';
-type EventItem={id:string;title:string;date:string;time:string;venue:string;type:string;status:Status;note?:string;newDate?:string;image?:string};
+type Status=PublicEvent['status'];
+type EventItem=PublicEvent&{newDate?:string;image?:string};
 type Filter='all'|Status;
 const filters=[{id:'all',label:'All Events',icon:LayoutGrid},{id:'upcoming',label:'Upcoming',icon:Clock},{id:'postponed',label:'Postponed',icon:AlertTriangle},{id:'cancelled',label:'Cancelled',icon:Ban},{id:'past',label:'Past Events',icon:History}] as const;
 const statusText:Record<Status,string>={upcoming:'Upcoming',postponed:'Postponed',cancelled:'Cancelled',past:'Past event'};
@@ -14,8 +15,8 @@ function format(date:string,options:Intl.DateTimeFormatOptions){return new Date(
 const fullDate=(date:string)=>format(date,{day:'numeric',month:'long',year:'numeric'});
 function DateBox({date}:{date:string}){return <div className="sdk-event-datebox"><span>{format(date,{weekday:'short'})}</span><strong>{format(date,{day:'numeric'})}</strong><span>{format(date,{month:'short'})}</span><small>{date.slice(0,4)}</small></div>;}
 function EventArt({event}:{event:EventItem}){
- const Icon=event.type==='Championship'?Trophy:event.type==='Social'?Users:event.type==='Meeting'?MessageSquare:event.type==='Practice'?Gauge:Flag;
- return <div className={'sdk-event-art sdk-event-art-'+event.type.toLowerCase()} aria-hidden="true">
+ const Icon=event.art==='championship'?Trophy:event.art==='social'?Users:event.art==='practice'?Gauge:Flag;
+ return <div className={'sdk-event-art sdk-event-art-'+event.art} aria-hidden="true">
  {event.image?<img src={event.image} alt=""/>:<><StatsChequer className="sdk-event-art-chequer"/><Icon className="sdk-event-art-icon"/></>}
  <DateBox date={event.date}/>
  </div>;

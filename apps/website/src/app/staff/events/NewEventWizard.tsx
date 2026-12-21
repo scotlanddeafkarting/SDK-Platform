@@ -46,6 +46,8 @@ export function NewEventWizard({
   details,
   payment,
   payLabels,
+  canPublish,
+  startPublic,
 }: {
   action: (fd: FormData) => Promise<void>;
   typeLabel: string;
@@ -53,6 +55,8 @@ export function NewEventWizard({
   details: ReactNode;
   payment: ReactNode;
   payLabels: Record<string, string>;
+  canPublish: boolean;
+  startPublic: boolean;
 }) {
   const [step, setStep] = useState(1);
   const [summary, setSummary] = useState<[string, string][]>([]);
@@ -101,8 +105,34 @@ export function NewEventWizard({
               </div>
             ))}
           </dl>
+          {canPublish ? (
+            <fieldset className="mt-4 rounded-lg border border-[#2f6db3] p-4">
+              <legend className="px-1 text-sm font-bold text-saltire">Who can see this event?</legend>
+              {(
+                [
+                  ['0', 'Members only', 'Member Portal and Discord. Not on the public website.'],
+                  ['1', 'Members and public website', 'Visitors also see the name, type, date, time, venue and status.'],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <label
+                  key={value}
+                  className="mt-2 flex cursor-pointer items-start gap-3 rounded-lg p-3 ring-1 ring-slate-200 has-[:checked]:outline-2 has-[:checked]:outline-[#58b7ff]"
+                >
+                  <input type="radio" name="showOnWebsite" value={value} defaultChecked={(value === '1') === startPublic} className="mt-0.5 h-5 w-5 shrink-0" />
+                  <span>
+                    <span className="block text-sm font-bold text-ink">{label}</span>
+                    <span className="mt-0.5 block text-sm text-slate-600">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p className="mt-4 rounded-lg bg-mist p-3 text-sm">
+              <strong>Members only.</strong> Staff who can publish events can also show it on the public website later.
+            </p>
+          )}
           <p className="mt-3 text-xs text-slate-500">
-            Saved as <strong>Draft</strong>. Nothing goes to Discord until you press Publish. If saving fails, what you typed stays in the form.
+            Saved as <strong>Draft</strong>. Nothing shows to members, visitors or Discord until you press Publish. If saving fails, what you typed stays in the form.
           </p>
         </div>
       </div>

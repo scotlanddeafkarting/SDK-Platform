@@ -4,8 +4,14 @@ import { ArrowRight, CalendarDays, Clock, MapPin, Megaphone, Trophy, UserPlus, U
 
 import { DiscordIcon, CircuitIcon, ThistleIcon } from '@/components/icons';
 import { SaltireHero } from '@/components/SaltireHero';
+import { publicNews, shownAt } from '@/lib/announcements';
+import { connectDb } from '@/lib/db';
+import { toUkLocal } from '@/lib/event-create';
+import { nextPublicEvents } from '@/lib/public-events';
+import type { PublicEvent } from '@/lib/public-events-shared';
 
-type HomeEvent = { id: string; title: string; date: string; time: string; venue: string };
+export const dynamic = 'force-dynamic';
+
 type HomeAnnouncement = { id: string; title: string; date: string; body: string; tag: string };
 
 const FEATURES = [
@@ -24,9 +30,29 @@ function dateParts(iso: string) {
   };
 }
 
-export default function HomePage() {
-  const events: HomeEvent[] = [];
-  const announcements: HomeAnnouncement[] = [];
+/** Only what staff chose to make public: events switched on for the website, and announcements ticked for the News page. */
+async function homeLists(): Promise<{ events: PublicEvent[]; announcements: HomeAnnouncement[] }> {
+  try {
+    await connectDb();
+    const [events, news] = await Promise.all([nextPublicEvents(4), publicNews()]);
+    return {
+      events,
+      announcements: news.slice(0, 3).map((a) => ({
+        id: String(a._id),
+        title: a.title,
+        date: toUkLocal(new Date(shownAt(a))).slice(0, 10),
+        body: a.body.replaceAll('**', ''),
+        tag: a.category,
+      })),
+    };
+  } catch (err) {
+    console.error('[home] database unavailable, showing the empty state:', err);
+    return { events: [], announcements: [] };
+  }
+}
+
+export default async function HomePage() {
+  const { events, announcements } = await homeLists();
   return (
     <div className="bg-[#040a18] text-white">
       {/* ── Hero ── */}
@@ -112,7 +138,7 @@ export default function HomePage() {
                   </h3>
                   <time dateTime={a.date} className="text-sm text-white/75">{new Date(`${a.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</time>
                 </div>
-                <p className="mt-1 text-sm text-white/85">{a.body}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-white/85">{a.body}</p>
               </li>
             ))}
           </ul>

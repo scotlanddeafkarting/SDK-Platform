@@ -29,6 +29,7 @@ import {
   updateRegistration,
 } from './actions';
 import { STATUS_TONE, TYPE_COLOUR } from './event-style';
+import { PublicSwitch } from './PublicSwitch';
 
 export type PanelTab = 'overview' | 'drivers' | 'teams' | 'payments' | 'discord' | 'settings';
 type Params = Record<string, string | undefined>;
@@ -165,6 +166,7 @@ export function EventPanel({
 
           {current === 'overview' && (
             <div className="space-y-4">
+              <PublicSwitch id={sid} ev={ev} canPublish={can('events.publish')} />
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(
                   [

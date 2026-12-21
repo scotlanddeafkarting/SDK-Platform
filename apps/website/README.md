@@ -11,7 +11,8 @@ Status: **prototype for the Board of Trustees demonstration (1 December 2026).**
 | Roles & permissions, role assignment, membership status changes | **Real** (server-checked, audited) |
 | Audit log page, SDK Platform status checks | **Real** |
 | Membership applications, events and bookings, finance, meetings, documents (staff and member pages) | **Real** (MongoDB) |
-| Public home page lists and public Events page; member race results and standings | **Not connected yet** (shown as empty) |
+| Public Events page and home page lists | **Real**: only events with "Show on public website" on (and published), and announcements ticked for the News page |
+| Member race results and standings | **Not connected yet** (shown as empty) |
 
 There is no demo data in the code.
 

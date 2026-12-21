@@ -1,11 +1,19 @@
 import { HeroTitle } from '@/components/HeroTitle';
 import { SaltireHero } from '@/components/SaltireHero';
 import { PublicEvents } from '@/components/PublicEvents';
-
+import { publicEvents } from '@/lib/public-events';
+import type { PublicEvent } from '@/lib/public-events-shared';
 
 export const metadata = { title: 'Events' };
+export const dynamic = 'force-dynamic';
 
-export default function EventsPage() {
+export default async function EventsPage() {
+  let events: PublicEvent[] = [];
+  try {
+    events = await publicEvents();
+  } catch (err) {
+    console.error('[events] database unavailable, showing the empty state:', err);
+  }
   return <div className="sdk-events-page bg-[#040a18] text-white">
     <section className="sdk-stats-hero sdk-events-hero relative isolate overflow-hidden border-b border-saltire/60">
       <SaltireHero />
@@ -17,6 +25,6 @@ export default function EventsPage() {
         <p className="mt-2 text-white/85">Race days, practice sessions, socials and meetings for Scotland Deaf Karting.</p>
       </div>
     </section>
-    <PublicEvents events={[]}/>
+    <PublicEvents events={events}/>
   </div>;
 }

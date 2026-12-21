@@ -101,6 +101,8 @@ export const eventInput = z.object({
   entryDeadline: z.string().optional(),
   feeText: z.string().trim().max(40).optional(),
   docLinks: z.string().trim().max(500).optional(),
+  // New event wizard: "1" = members and public website
+  showOnWebsite: z.string().optional(),
 });
 type EventInput = z.infer<typeof eventInput>;
 
@@ -204,6 +206,8 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
   if (d.startsAt.getTime() < Date.now()) throw new Error('Choose a date in the future.');
   const type = staff ? d.type : 'practice';
   const shaped = shapeFor(d, type, staff);
+  // Public website: only people who can publish may choose it. Everything else starts as members only.
+  const showOnWebsite = staff && can(u, 'events.publish') && d.showOnWebsite === '1';
   await connectDb();
   const ev = await KartEvent.create({
     name: d.name,
@@ -216,6 +220,7 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
     ...shaped,
     payCode: payCodeFor({ type, startsAt: d.startsAt }),
     status: staff ? 'draft' : 'upcoming',
+    showOnWebsite,
     createdBy: { accountId: u.accountId, name: u.displayName || u.username, staff },
   });
   const id = String(ev._id);
@@ -228,7 +233,7 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
     actorDiscordId: u.discordId,
     action: 'event.created',
     targetId: id,
-    after: { name: d.name, type, startsAt: d.startsAt, payMethod: shaped.payMethod, byMember: !staff },
+    after: { name: d.name, type, startsAt: d.startsAt, payMethod: shaped.payMethod, showOnWebsite, byMember: !staff },
   });
   if (!staff) {
     // Published straight away: Guardian posts the sign-up in #event-calendar. Staff are told.
