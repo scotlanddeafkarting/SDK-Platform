@@ -88,6 +88,9 @@ export async function memberEvents(u: CurrentUser) {
       feePence: e.feePence ?? 0,
       details: e.details ?? '',
       accessNotes: e.accessNotes ?? '',
+      payMethod: e.payMethod ?? 'sdk_bank',
+      payInfo: e.payInfo ?? '',
+      createdBy: e.createdBy?.name ?? null,
       reference: eventReference(name, e),
       mine: mine ? { state: mine.state ?? 'booked', paid: mine.paid, claimedAt: mine.claimedAt ?? null, movedFrom: mine.movedFrom ?? null } : null,
       waiting: e.waitingList.includes(k),
@@ -95,13 +98,12 @@ export async function memberEvents(u: CurrentUser) {
   });
 }
 
-/** Member books a practice or social event. A junior's place waits for the Safeguarding Officer. */
+/** Member books an event (races included). A junior's place waits for the Safeguarding Officer. */
 export async function bookEvent(u: CurrentUser, eventId: string, input: { terms: boolean }) {
   if (!canBookEvents(u)) throw new Error('Only active SDK members and staff can book events.');
   if (!input.terms) throw new Error('Please tick that you understand the event terms.');
   const ev = await loadEvent(eventId);
   if (ev.status !== 'upcoming' || ev.startsAt.getTime() < Date.now()) throw new Error('This event is not open for booking.');
-  if (ev.type === 'race') throw new Error('Race entries are made by the Fixture & Event Officer.');
   const k = key(u.accountId);
   if (ev.registrations.some((r) => r.driverId === k || r.accountId === u.accountId)) throw new Error('You are already booked on this event.');
   if (places(ev) >= ev.capacity) throw new Error('This event is full.');
@@ -148,16 +150,48 @@ export async function joinWaitingList(u: CurrentUser, eventId: string) {
   await queueEventSync(eventId);
 }
 
+/** Member gives up their place (not once paid or "I have paid": fees are non-refundable). Practice: waiting list moves up. */
+export async function cancelMyPlace(u: CurrentUser, eventId: string) {
+  const ev = await loadEvent(eventId);
+  const k = key(u.accountId);
+  if (ev.waitingList.includes(k)) {
+    ev.waitingList = ev.waitingList.filter((w) => w !== k);
+  } else {
+    const r = ev.registrations.find((x) => x.driverId === k || x.accountId === u.accountId);
+    if (!r) return;
+    if (r.paid || r.claimedAt) throw new Error('You have already paid. Fees are non-refundable: please contact the Fixture & Event Officer.');
+    ev.registrations = ev.registrations.filter((x) => x !== r);
+    const next = ev.type === 'practice' && ev.registrations.length < ev.capacity ? ev.waitingList.shift() : undefined;
+    if (next)
+      ev.registrations.push({
+        driverId: next,
+        heat: null,
+        paid: false,
+        checkedIn: false,
+        at: new Date(),
+        accountId: next.startsWith('acc:') ? next.slice(4) : null,
+        state: 'booked',
+      });
+  }
+  ev.markModified('registrations');
+  ev.markModified('waitingList');
+  await ev.save();
+  await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.place_cancelled', targetId: eventId, after: ev.name });
+  await queueEventSync(eventId);
+}
+
 /** Member: "I have paid" (bank transfer). Staff then mark it Paid. */
 export async function claimEventPaid(u: CurrentUser, eventId: string) {
   const ev = await loadEvent(eventId);
   const r = ev.registrations.find((x) => x.driverId === key(u.accountId) || x.accountId === u.accountId);
   if (!r || r.state === 'pending_so') throw new Error('No confirmed booking to pay for.');
+  if (ev.payMethod === 'circuit') throw new Error('For this event you pay the circuit directly, not SDK.');
   if (r.paid || r.claimedAt) return;
   r.claimedAt = new Date();
   ev.markModified('registrations');
   await ev.save();
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.payment_claimed', targetId: eventId, after: ev.name });
+  await queueEventSync(eventId);
 }
 
 /** Safeguarding Officer: after checking with the parent / guardian, approve or decline a junior's place. */
@@ -280,7 +314,12 @@ export async function cancelEvent(u: CurrentUser, eventId: string, targetId: str
 /** Daily: events within 2 days with unpaid places → tell the Fixture & Event Officer and the Treasurer (once). */
 export async function unpaidEventAlerts(now = new Date()) {
   await connectDb();
-  const soon = await KartEvent.find({ status: 'upcoming', unpaidAlertAt: null, startsAt: { $gt: now, $lte: new Date(now.getTime() + 2 * 86400000) } });
+  const soon = await KartEvent.find({
+    status: 'upcoming',
+    payMethod: { $ne: 'circuit' },
+    unpaidAlertAt: null,
+    startsAt: { $gt: now, $lte: new Date(now.getTime() + 2 * 86400000) },
+  });
   let alerted = 0;
   for (const ev of soon) {
     const unpaid = ev.registrations.filter((r) => !r.paid && (ev.feePence ?? 0) > 0).length;

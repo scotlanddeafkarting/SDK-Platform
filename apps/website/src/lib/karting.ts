@@ -66,9 +66,17 @@ export function eligibility(
 export const EVENT_TYPES = ['race', 'practice', 'social', 'other'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export const EVENT_TYPE_LABEL: Record<EventType, string> = { race: 'Championship race', practice: 'Practice', social: 'Social / rental', other: 'Other' };
-export const EVENT_STATUSES = ['draft', 'upcoming', 'postponed', 'cancelled', 'finished'] as const;
+/** awaiting_approval: created by a member; staff (Fixture & Event Officer) check it before it is published. */
+export const EVENT_STATUSES = ['awaiting_approval', 'draft', 'upcoming', 'postponed', 'cancelled', 'finished'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
+export const PAY_METHODS = ['sdk_bank', 'circuit'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export const PAY_METHOD_LABEL: Record<PayMethod, string> = {
+  sdk_bank: 'SDK bank transfer',
+  circuit: 'Pay the circuit yourself (online or on the day)',
+};
 export const EVENT_STATUS_LABEL: Record<EventStatus, string> = {
+  awaiting_approval: 'Awaiting approval',
   draft: 'Draft',
   upcoming: 'Upcoming',
   postponed: 'Postponed',
@@ -113,6 +121,11 @@ export interface KartEventDoc {
   cancelled?: { reason: string; movedTo: string | null; at: Date; by: string } | null;
   circuitPayment?: { amountPence: number; txId: string; at: Date; by: string } | null;
   unpaidAlertAt?: Date | null;
+  /** sdk_bank: members pay SDK by bank transfer (staff-created events only). circuit: everyone pays the circuit directly. */
+  payMethod?: PayMethod;
+  /** circuit: booking link or instructions, e.g. "Pay at reception on the day". */
+  payInfo?: string | null;
+  createdBy?: { accountId: string; name: string; staff: boolean } | null;
   /** Written by SDK Guardian: Discord Event, sign-up post, announcement, reminders sent. */
   discord?: Record<string, unknown> | null;
   createdAt: Date;
@@ -155,6 +168,9 @@ const eventSchema = new Schema<KartEventDoc>(
     circuitPayment: { type: Schema.Types.Mixed, default: null },
     unpaidAlertAt: { type: Date, default: null },
     discord: { type: Schema.Types.Mixed, default: null },
+    payMethod: { type: String, enum: PAY_METHODS, default: 'sdk_bank' },
+    payInfo: { type: String, maxlength: 500, default: null },
+    createdBy: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true, collection: 'kart_events' },
 );

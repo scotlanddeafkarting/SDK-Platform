@@ -4,10 +4,11 @@ import { PageTitle } from '@/components/dashboard';
 import { requireUser } from '@/lib/auth/session';
 import { canBookEvents, EVENT_TERMS, memberEvents } from '@/lib/event-booking';
 import { formatGBP } from '@/lib/finance/money';
-import { EVENT_TYPE_LABEL } from '@/lib/karting';
+import { EVENT_TYPE_LABEL, EVENT_TYPES } from '@/lib/karting';
 import { paymentSettings } from '@/lib/membership/payment';
 import { Account } from '@/lib/models';
-import { bookAction, paidAction, waitAction } from './actions';
+import { bookAction, cancelPlaceAction, createMemberEventAction, paidAction, waitAction } from './actions';
+import { canCreateAsMember, canCreateAsStaff } from '@/lib/event-create';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ const OK: Record<string, string> = {
   booked: 'Booked. Please pay before the event.',
   waiting: 'You are on the waiting list. We will tell you if a place comes free.',
   paid: 'Thank you. Staff will check your payment.',
+  cancelled: 'Your place has been cancelled.',
+  created: 'Thank you. Your event was sent to SDK staff. It appears here and on Discord once they approve it.',
 };
 
 export default async function MemberEventsPage({ searchParams }: { searchParams: Promise<{ id?: string; ok?: string; error?: string }> }) {
@@ -31,6 +34,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
   ]);
   const junior = acc?.membershipCategory === 'junior';
   const mayBook = canBookEvents(user);
+  const mayCreate = !canCreateAsStaff(user) && (await canCreateAsMember(user));
   const sel = events.find((e) => e.id === sp.id) ?? events[0];
   const mine = events.filter((e) => e.mine || e.waiting);
 
@@ -38,7 +42,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
     <>
       <PageTitle
         title="Events & Bookings"
-        intro="Book SDK practice sessions and social events. Race entries are made by the Fixture & Event Officer. Everything is in writing."
+        intro="Book SDK races, practice sessions and social events. Active adult members can also create an event. Everything is in writing."
       />
       {sp.ok && OK[sp.ok] && (
         <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-300">
@@ -126,11 +130,15 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                   </dt>
                   <dd>{sel.circuit}</dd>
                   <dt className="text-slate-500">Who can book</dt>
-                  <dd>
-                    {sel.type === 'race'
-                      ? 'Entered by the Fixture & Event Officer'
-                      : 'Active members and staff (juniors: Safeguarding checks with your parent / guardian)'}
-                  </dd>
+                  <dd>Active members and staff (juniors: Safeguarding checks with your parent / guardian)</dd>
+                  <dt className="text-slate-500">How to pay</dt>
+                  <dd>{sel.payMethod === 'circuit' ? `Pay the circuit yourself${sel.payInfo ? `: ${sel.payInfo}` : ''}` : 'Bank transfer to SDK'}</dd>
+                  {sel.createdBy && (
+                    <>
+                      <dt className="text-slate-500">Created by</dt>
+                      <dd>{sel.createdBy}</dd>
+                    </>
+                  )}
                   <dt className="text-slate-500">Fee</dt>
                   <dd className="font-bold">{sel.feePence ? formatGBP(sel.feePence) : 'Free'}</dd>
                   <dt className="text-slate-500">Places</dt>
@@ -156,7 +164,18 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                 </section>
               )}
 
-              {sel.mine && sel.mine.state !== 'pending_so' && !sel.mine.paid && sel.feePence > 0 && (
+              {sel.mine && sel.mine.state !== 'pending_so' && sel.payMethod === 'circuit' && (
+                <section className={`${card} ring-2 ring-[#58b7ff]`}>
+                  <h2 className={h2}>You are booked: pay the circuit</h2>
+                  <p className="text-sm">
+                    SDK does not take the money for this event. Book and pay the circuit yourself{sel.feePence ? ` (${formatGBP(sel.feePence)})` : ''}:
+                  </p>
+                  <p className="mt-2 rounded-lg bg-mist p-3 text-sm font-semibold">{sel.payInfo || 'The organiser will add how to pay.'}</p>
+                  <p className="mt-2 text-xs text-slate-500">Tell the circuit you are with Scotland Deaf Karting.</p>
+                </section>
+              )}
+
+              {sel.mine && sel.mine.state !== 'pending_so' && sel.payMethod !== 'circuit' && !sel.mine.paid && sel.feePence > 0 && (
                 <section className={`${card} ring-2 ring-[#58b7ff]`}>
                   <h2 className={h2}>{sel.mine.claimedAt ? 'Payment sent: being checked' : 'Pay for your place'}</h2>
                   {settings.bank ? (
@@ -199,21 +218,19 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
 
               {sel.mine?.paid && <p className={`${card} text-sm font-semibold text-emerald-700`}>✓ You are booked and paid. See you there!</p>}
 
-              {!sel.mine && sel.type === 'race' && (
-                <section className={card}>
-                  <h2 className={h2}>Race entry</h2>
-                  <p className="text-sm">
-                    Championship races are entered by the <strong>Fixture &amp; Event Officer</strong> and SDK staff. If you want to race, tell the Fixture
-                    &amp; Event Officer.
-                  </p>
-                </section>
+              {(sel.waiting || (sel.mine && !sel.mine.paid && !sel.mine.claimedAt)) && sel.status === 'upcoming' && (
+                <form action={cancelPlaceAction} className={`${card} text-sm`}>
+                  <input type="hidden" name="id" value={sel.id} />
+                  <p>Cannot come? Give your place back so someone else can have it.</p>
+                  <button type="submit" className="mt-3 h-10 rounded-md px-4 text-sm font-semibold text-red-700 ring-1 ring-red-300">
+                    Cancel my place
+                  </button>
+                </form>
               )}
 
-              {!sel.mine && sel.type !== 'race' && sel.status === 'upcoming' && !mayBook && (
-                <p className={`${card} text-sm`}>Booking is for active SDK members and staff.</p>
-              )}
+              {!sel.mine && sel.status === 'upcoming' && !mayBook && <p className={`${card} text-sm`}>Booking is for active SDK members and staff.</p>}
 
-              {!sel.mine && sel.type !== 'race' && sel.status === 'upcoming' && mayBook && sel.taken < sel.capacity && (
+              {!sel.mine && sel.status === 'upcoming' && mayBook && sel.taken < sel.capacity && (
                 <section className={`${card} ring-2 ring-[#58b7ff]`}>
                   <h2 className={h2}>Book your place</h2>
                   <form action={bookAction} className="space-y-4">
@@ -258,6 +275,70 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
         </div>
       )}
 
+      {mayCreate && (
+        <details className={`${card} mt-6`}>
+          <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Create an event</summary>
+          <form action={createMemberEventAction} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-semibold">
+              Name
+              <input
+                name="name"
+                required
+                maxLength={120}
+                placeholder="e.g. Indoor Karting Meet-up"
+                className="mt-1 block h-10 w-full rounded-md border px-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-semibold">
+              Type
+              <select name="type" defaultValue="practice" className="mt-1 block h-10 w-full rounded-md border px-2 text-sm">
+                {EVENT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {EVENT_TYPE_LABEL[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">
+              Circuit
+              <input name="circuit" required maxLength={120} className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
+            </label>
+            <label className="text-sm font-semibold">
+              Date and time
+              <input type="datetime-local" name="startsAt" required className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
+            </label>
+            <label className="text-sm font-semibold">
+              Places
+              <input type="number" name="capacity" required min={1} max={500} className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
+            </label>
+            <label className="text-sm font-semibold">
+              Fee £ (paid to the circuit, optional)
+              <input name="fee" inputMode="decimal" placeholder="e.g. 30.00" className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
+            </label>
+            <input type="hidden" name="payMethod" value="circuit" />
+            <label className="text-sm font-semibold sm:col-span-2">
+              How people pay the circuit
+              <input
+                name="payInfo"
+                maxLength={500}
+                placeholder="Booking link, or e.g. Pay at reception on the day"
+                className="mt-1 block h-10 w-full rounded-md border px-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-semibold sm:col-span-2">
+              Details (optional)
+              <textarea name="details" rows={3} maxLength={4000} className="mt-1 block w-full rounded-md border p-2 text-sm" />
+            </label>
+            <p className="text-xs text-slate-500 sm:col-span-2">
+              SDK staff check your event before it appears here and on Discord. Everyone pays the circuit directly: SDK takes no money for member events.
+            </p>
+            <button type="submit" className={`${btn} sm:w-fit`}>
+              Send to SDK staff
+            </button>
+          </form>
+        </details>
+      )}
+
       <section className={`${card} mt-6`}>
         <h2 className={h2}>My bookings</h2>
         {mine.length === 0 ? (
@@ -271,7 +352,15 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                 </Link>
                 <span className="text-slate-600">
                   {new Date(e.startsAt).toLocaleDateString('en-GB', { ...tz, day: 'numeric', month: 'short', year: 'numeric' })} ·{' '}
-                  {e.waiting ? 'Waiting list' : e.mine?.state === 'pending_so' ? 'Waiting for Safeguarding' : e.mine?.paid ? 'Paid' : 'Not paid yet'}
+                  {e.waiting
+                    ? 'Waiting list'
+                    : e.mine?.state === 'pending_so'
+                      ? 'Waiting for Safeguarding'
+                      : e.payMethod === 'circuit'
+                        ? 'Booked · pay the circuit'
+                        : e.mine?.paid
+                          ? 'Paid'
+                          : 'Not paid yet'}
                 </span>
               </li>
             ))}

@@ -6,7 +6,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
-  LabelBuilder,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -177,25 +176,27 @@ export function buildRolesPanel(config: GuildConfig): MessageCreateOptions {
 
 /** The "Set your name" form. */
 export function buildNameModal(): ModalBuilder {
-  const input = (id: string, placeholder: string) =>
-    new TextInputBuilder()
-      .setCustomId(id)
-      .setStyle(TextInputStyle.Short)
-      .setMinLength(1)
-      .setMaxLength(MAX_PART_LENGTH)
-      .setPlaceholder(placeholder)
-      .setRequired(true);
+  // Classic text boxes (action rows): every Discord app shows these, including older phone apps.
+  // The newer "label" form layout failed to open on some phones.
+  const input = (id: string, label: string, placeholder: string) =>
+    new ActionRowBuilder<TextInputBuilder>().addComponents(
+      new TextInputBuilder()
+        .setCustomId(id)
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- classic layout on purpose: works on older phone apps
+        .setLabel(label)
+        .setStyle(TextInputStyle.Short)
+        .setMinLength(1)
+        .setMaxLength(MAX_PART_LENGTH)
+        .setPlaceholder(placeholder)
+        .setRequired(true),
+    );
 
   return new ModalBuilder()
     .setCustomId(IDS.nameForm)
     .setTitle('Set your name')
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel('First name')
-        .setTextInputComponent(input(IDS.firstNameInput, 'e.g. Jamie')),
-      new LabelBuilder()
-        .setLabel('Surname')
-        .setDescription('Your name will be shown as your server nickname.')
-        .setTextInputComponent(input(IDS.surnameInput, 'e.g. Mackenzie')),
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- classic layout on purpose: works on older phone apps
+    .addComponents(
+      input(IDS.firstNameInput, 'First name', 'e.g. Jamie'),
+      input(IDS.surnameInput, 'Surname (shown as your nickname)', 'e.g. Mackenzie'),
     );
 }

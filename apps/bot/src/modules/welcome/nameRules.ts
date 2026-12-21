@@ -47,7 +47,9 @@ export type NameResult =
 function clean(part: string): string {
   return part
     .normalize('NFC')
-    .replace(/[‘’ʼ]/g, "'") // curly apostrophes → straight
+    .replace(/[\u200B-\u200F\u2060\uFEFF]/g, '') // invisible characters some phone keyboards add
+    .replace(/[‘’ʼ`´]/g, "'") // curly apostrophes (iPhone "smart punctuation") → straight
+    .replace(/[‐‑‒–—]/g, '-') // phone dashes → hyphen
     .replace(/\s+/g, ' ')
     .trim();
 }

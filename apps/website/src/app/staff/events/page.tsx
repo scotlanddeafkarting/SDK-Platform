@@ -6,7 +6,7 @@ import { requireUser } from '@/lib/auth/session';
 import { redirect } from 'next/navigation';
 import { connectDb } from '@/lib/db';
 import { formatGBP } from '@/lib/finance/money';
-import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, type EventStatus } from '@/lib/karting';
+import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, PAY_METHOD_LABEL, type EventStatus } from '@/lib/karting';
 import { Account } from '@/lib/models';
 import { cancelEventAction, decideJuniorAction, deleteEventAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
 
@@ -16,6 +16,7 @@ const card = 'rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200';
 const h2 = 'font-display text-sm font-bold uppercase tracking-wide text-ink';
 const field = 'mt-1 block h-10 w-full rounded-md border px-2 text-sm';
 const TONE: Record<EventStatus, string> = {
+  awaiting_approval: 'bg-amber-50 text-amber-800 ring-amber-300',
   draft: 'text-slate-500 ring-slate-200',
   upcoming: 'bg-blue-50 text-saltire ring-blue-200',
   postponed: 'bg-amber-50 text-amber-700 ring-amber-200',
@@ -24,6 +25,7 @@ const TONE: Record<EventStatus, string> = {
 };
 const TABS = [
   ['', 'All'],
+  ['awaiting_approval', 'To approve'],
   ['upcoming', 'Upcoming'],
   ['draft', 'Draft'],
   ['postponed', 'Postponed'],
@@ -183,6 +185,17 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                       </form>
                     </div>
                     {sel.details && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">{sel.details}</p>}
+                    <p className="mt-2 text-sm text-slate-600">
+                      Payment: <strong className="text-ink">{PAY_METHOD_LABEL[sel.payMethod ?? 'sdk_bank']}</strong>
+                      {sel.payInfo ? ` · ${sel.payInfo}` : ''}
+                      {sel.createdBy ? ` · Created by ${sel.createdBy.name}${sel.createdBy.staff ? ' (staff)' : ' (member)'}` : ''}
+                    </p>
+                    {sel.status === 'awaiting_approval' && (
+                      <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
+                        <strong>Created by a member.</strong> Check the details, then set the status to <strong>Upcoming</strong> to publish it on the website
+                        and Discord. Members pay the circuit directly for their events; SDK takes no money.
+                      </p>
+                    )}
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       {(
                         [
@@ -477,6 +490,17 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                 <label className="text-sm font-semibold">
                   Entry fee £ (optional)
                   <input name="fee" inputMode="decimal" placeholder="e.g. 25.00" className={field} />
+                </label>
+                <label className="text-sm font-semibold">
+                  How do people pay?
+                  <select name="payMethod" defaultValue="sdk_bank" className={field}>
+                    <option value="sdk_bank">SDK bank transfer (Treasurer pays the circuit)</option>
+                    <option value="circuit">Pay the circuit yourself (online or on the day)</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold">
+                  Circuit booking link or payment instructions (if paying the circuit)
+                  <input name="payInfo" maxLength={500} placeholder="https://… or Pay at reception on the day" className={field} />
                 </label>
                 <label className="text-sm font-semibold sm:col-span-2">
                   Communication at this event (optional)

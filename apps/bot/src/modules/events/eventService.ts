@@ -23,6 +23,7 @@ import {
   GuildScheduledEventStatus,
   type Guild,
   type GuildMember,
+  type GuildScheduledEvent,
   type Message,
   type SendableChannels,
 } from 'discord.js';
@@ -70,6 +71,7 @@ interface DiscordInfo {
   reminders?: number[];
   locked?: boolean;
   siteUrl?: string | null;
+  fromDiscord?: boolean;
 }
 export interface KartEvent {
   _id: mongoose.Types.ObjectId;
@@ -77,7 +79,7 @@ export interface KartEvent {
   type: 'race' | 'practice' | 'social' | 'other';
   circuit: string;
   startsAt: Date;
-  status: 'draft' | 'upcoming' | 'postponed' | 'cancelled' | 'finished';
+  status: 'awaiting_approval' | 'draft' | 'upcoming' | 'postponed' | 'cancelled' | 'finished';
   capacity: number;
   feePence?: number | null;
   details?: string | null;
@@ -86,6 +88,10 @@ export interface KartEvent {
   waitingList: string[];
   cancelled?: { reason: string; movedTo: string | null } | null;
   discord?: DiscordInfo | null;
+  payMethod?: 'sdk_bank' | 'circuit';
+  payInfo?: string | null;
+  payCode?: string | null;
+  createdBy?: { accountId: string; name: string; staff: boolean } | null;
 }
 interface Account {
   sdkAccountId: string;
@@ -207,7 +213,14 @@ async function render(ctx: BotContext, ev: KartEvent) {
         : st
           ? COLOURS.neutral
           : COLOURS.brand;
-  const title = `${st === 'cancelled' ? '🚫 CANCELLED · ' : st === 'postponed' ? '⏸ POSTPONED · ' : st === 'closed' ? '🏁 FINISHED · ' : '🏁 '}${ev.name}`;
+  const prefix =
+    st === 'cancelled'
+      ? 'CANCELLED · '
+      : st === 'postponed'
+        ? 'POSTPONED · '
+        : st === 'closed'
+          ? 'FINISHED · '
+          : '';
   const lines = [
     ev.details?.slice(0, 1500) || '',
     st === 'cancelled' && ev.cancelled
@@ -217,33 +230,43 @@ async function render(ctx: BotContext, ev: KartEvent) {
       ? `\n**Postponed:** ${ev.cancelled.reason}\nPlaces are kept. The new date will follow.`
       : '',
   ].filter(Boolean);
+  const circuitPay = ev.payMethod === 'circuit';
   const e = new EmbedBuilder()
     .setColor(colour)
     .setAuthor({ name: `SCOTLAND DEAF KARTING · ${TYPE_LABEL[ev.type] ?? 'Event'}` })
-    .setTitle(title.slice(0, 256))
+    .setTitle(`${prefix}${ev.name}`.slice(0, 256))
     .setDescription(
       lines.join('\n').slice(0, 3000) || 'Written briefing and event instructions will follow.',
     )
     .addFields(
-      { name: '🗓 When', value: `${ts(ev.startsAt)} · ${ts(ev.startsAt, 'R')}` },
-      { name: '📍 Where', value: ev.circuit.slice(0, 1024), inline: true },
-      { name: '💷 Fee', value: gbp(ev.feePence), inline: true },
+      { name: 'When', value: `${ts(ev.startsAt)} · ${ts(ev.startsAt, 'R')}` },
+      { name: 'Where', value: ev.circuit.slice(0, 1024), inline: true },
       {
-        name: '👥 Places',
+        name: 'Fee',
+        value: `${gbp(ev.feePence)}${circuitPay && ev.feePence ? ' (paid to the circuit)' : ''}`,
+        inline: true,
+      },
+      {
+        name: 'Places',
         value: `${ev.registrations.length} / ${ev.capacity}${free === 0 ? ' · FULL' : ` · ${free} left`}`,
         inline: true,
       },
     );
-  if (ev.accessNotes)
-    e.addFields({ name: '🤟 Communication', value: ev.accessNotes.slice(0, 1024) });
+  if (ev.accessNotes) e.addFields({ name: 'Communication', value: ev.accessNotes.slice(0, 1024) });
+  if (ev.feePence)
+    e.addFields({
+      name: 'How to pay',
+      value: circuitPay
+        ? 'Pay the circuit yourself: online or on the day. Press **Pay / My booking** for details.'
+        : 'Bank transfer to SDK. Press **Pay / My booking** for the amount and your booking.',
+    });
   e.addFields({
-    name:
-      ev.type === 'race' ? `🏎 Entered drivers (${booked.length})` : `✅ Going (${booked.length})`,
-    value: (booked.map((r) => label(r.driverId, r)).join(', ') || '—').slice(0, 1024),
+    name: `Going (${booked.length})`,
+    value: (booked.map((r) => label(r.driverId, r)).join(', ') || '-').slice(0, 1024),
   });
   if (pending.length)
     e.addFields({
-      name: `⏳ Waiting for Safeguarding (${pending.length})`,
+      name: `Waiting for Safeguarding (${pending.length})`,
       value: pending
         .map((r) => label(r.driverId, r))
         .join(', ')
@@ -251,50 +274,51 @@ async function render(ctx: BotContext, ev: KartEvent) {
     });
   if (ev.type === 'practice' && ev.waitingList.length)
     e.addFields({
-      name: `🕒 Waiting list (${ev.waitingList.length})`,
+      name: `Waiting list (${ev.waitingList.length})`,
       value:
         ev.waitingList
           .map((w) => label(w))
           .join(', ')
           .slice(0, 1024) + '\n-# Moves up automatically when a place frees.',
     });
+  const by = ev.createdBy
+    ? `Created by ${ev.createdBy.staff ? 'SDK staff' : 'SDK member'} ${ev.createdBy.name}. `
+    : '';
   e.setFooter({
-    text:
-      ev.type === 'race'
-        ? 'Race entries are made by the Fixture & Event Officer.'
-        : st
-          ? 'Sign-up closed.'
-          : 'Tap Attend to book. Fees are non-refundable. Juniors: Safeguarding checks with your parent / guardian.',
+    text: `${by}${st ? 'Sign-up closed.' : 'Fees are non-refundable and cannot be transferred to another person.'}`.slice(
+      0,
+      2048,
+    ),
   });
 
-  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
-  const row = new ActionRowBuilder<ButtonBuilder>();
   const id = String(ev._id);
-  if (!st && ev.type !== 'race') {
+  const full = free === 0;
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (st !== 'cancelled' && st !== 'closed')
     row.addComponents(
       new ButtonBuilder()
-        .setCustomId(customId(PREFIX, 'attend', id))
-        .setLabel(free === 0 && ev.type === 'practice' ? 'Join waiting list' : 'Attend')
-        .setEmoji('✅')
+        .setCustomId(customId(PREFIX, 'register', id))
+        .setLabel(
+          st === 'locked'
+            ? 'Locked'
+            : full
+              ? ev.type === 'practice'
+                ? 'Join waiting list'
+                : 'Full'
+              : 'Register',
+        )
         .setStyle(ButtonStyle.Success)
-        .setDisabled(free === 0 && ev.type !== 'practice'),
+        .setDisabled(!!st || (full && ev.type !== 'practice')),
       new ButtonBuilder()
-        .setCustomId(customId(PREFIX, 'leave', id))
-        .setLabel('Not attending')
-        .setEmoji('❌')
-        .setStyle(ButtonStyle.Secondary),
+        .setCustomId(customId(PREFIX, 'mine', id))
+        .setLabel('Pay / My booking')
+        .setStyle(ButtonStyle.Primary),
     );
-  }
-  const url = site(ev, ctx);
-  if (url && st !== 'cancelled')
-    row.addComponents(
-      new ButtonBuilder()
-        .setStyle(ButtonStyle.Link)
-        .setLabel('Open on SDK website')
-        .setURL(`${url}/portal/events?id=${id}`),
-    );
-  if (row.components.length) rows.push(row);
-  return { embeds: [e], components: rows, allowedMentions: { parse: [] as const } };
+  return {
+    embeds: [e],
+    components: row.components.length ? [row] : [],
+    allowedMentions: { parse: [] as const },
+  };
 }
 
 /* ── Discord Event (server Events list) ── */
@@ -360,8 +384,8 @@ export async function syncEvent(ctx: BotContext, id: string, siteUrl?: string): 
   }
   const guild = ctx.client.guilds.cache.get(ctx.guild.guildId);
   if (!guild) throw new Error('SDK server not available');
-  // A draft (unpublished) event has nothing in Discord.
-  if (ev.status === 'draft') {
+  // A draft or a member's event waiting for staff approval has nothing in Discord.
+  if (ev.status === 'draft' || ev.status === 'awaiting_approval') {
     const msg = await fetchMessage(ctx, ev.discord?.channelId, ev.discord?.messageId);
     await msg?.delete().catch(() => undefined);
     if (ev.discord?.messageId) await setDiscord(ctx, ev._id, { messageId: null, channelId: null });
@@ -396,7 +420,7 @@ export async function syncEvent(ctx: BotContext, id: string, siteUrl?: string): 
     if (ann) {
       const role = pingRole(ctx, ev);
       const sent = await ann.send({
-        content: `${role ? `<@&${role}> ` : ''}🏁 **New event: ${ev.name}** · ${ts(ev.startsAt, 'D')} · ${ev.circuit}\n${ev.type === 'race' ? 'Race entries are made by the Fixture & Event Officer.' : `**Sign up in ${msg.url}**`}`,
+        content: `${role ? `<@&${role}> ` : ''}**New event: ${ev.name}** · ${ts(ev.startsAt, 'D')} · ${ev.circuit}\n**Register here: ${msg.url}**`,
         allowedMentions: { roles: role ? [role] : [] },
       });
       await setDiscord(ctx, ev._id, { announceMessageId: sent.id });
@@ -408,9 +432,9 @@ export async function syncEvent(ctx: BotContext, id: string, siteUrl?: string): 
       ann && 'messages' in ann
         ? await ann.messages.fetch(ev.discord.announceMessageId).catch(() => null)
         : null;
-    if (a && !a.content.startsWith('🚫'))
+    if (a && !a.content.startsWith('**Cancelled'))
       await a.edit({
-        content: `🚫 **Cancelled by SDK:** ~~${ev.name}~~ · ${ev.cancelled?.reason ?? ''}`.slice(
+        content: `**Cancelled by SDK:** ~~${ev.name}~~ · ${ev.cancelled?.reason ?? ''}`.slice(
           0,
           2000,
         ),
@@ -429,7 +453,7 @@ async function whoIs(ctx: BotContext, member: GuildMember) {
   return { account, staff };
 }
 
-export async function attend(
+export async function register(
   ctx: BotContext,
   member: GuildMember,
   id: string,
@@ -437,8 +461,6 @@ export async function attend(
   const ev = await loadEvent(ctx, id);
   if (!ev || ev.status !== 'upcoming' || new Date(ev.startsAt).getTime() < Date.now())
     return { ok: false, text: 'This event is not open for sign-up.' };
-  if (ev.type === 'race')
-    return { ok: false, text: 'Race entries are made by the Fixture & Event Officer.' };
   const { account, staff } = await whoIs(ctx, member);
   const url = site(ev, ctx);
   if (!account)
@@ -481,27 +503,31 @@ export async function attend(
     await eventsCol(ctx).updateOne({ _id: ev._id }, { $addToSet: { waitingList: k } });
     return {
       ok: true,
-      text: '🕒 The session is full, so you are on the **waiting list**. You move up automatically when a place frees.',
+      text: 'The session is full, so you are on the **waiting list**. You move up automatically when a place frees.',
     };
   }
   if (junior) {
     const officers = await channel(ctx, 'officerText');
     await officers?.send({
-      content: `⏳ A junior event booking for **${ev.name}** needs Safeguarding approval. Approve on the website: Staff → Events.`,
+      content: `A junior event booking for **${ev.name}** needs Safeguarding approval. Approve on the website: Staff → Events.`,
       allowedMentions: { parse: [] },
     });
     return {
       ok: true,
-      text: '⏳ Thanks! Your place is held. The **Safeguarding Officer** will check with your parent or guardian, then confirm. You can see it in the Member Portal.',
+      text: 'Thanks. Your place is held. The **Safeguarding Officer** will check with your parent or guardian, then confirm. You can see it in the Member Portal.',
     };
   }
   return {
     ok: true,
-    text: `✅ You are booked on **${ev.name}**.${ev.feePence ? `\nPay ${gbp(ev.feePence)} to SDK by bank transfer: the bank details and your reference are in the Member Portal${url ? `: ${url}/portal/events?id=${id}` : ''}.` : ''}`,
+    text: `You are registered for **${ev.name}**.\n${TERMS}${ev.feePence ? '\nPress **Pay / My booking** to see how to pay.' : ''}`,
   };
 }
 
-export async function leave(ctx: BotContext, member: GuildMember, id: string): Promise<BookResult> {
+export async function cancelPlace(
+  ctx: BotContext,
+  member: GuildMember,
+  id: string,
+): Promise<BookResult> {
   const ev = await loadEvent(ctx, id);
   if (!ev) return { ok: false, text: 'Event not found.' };
   const account = await accountsCol(ctx).findOne({ discordId: member.id });
@@ -512,7 +538,7 @@ export async function leave(ctx: BotContext, member: GuildMember, id: string): P
   }
   const mine = k ? ev.registrations.find((r) => r.driverId === k) : undefined;
   if (!mine) return { ok: false, text: 'You are not signed up for this event.' };
-  if (mine.paid)
+  if (mine.paid || mine.claimedAt)
     return {
       ok: false,
       text: 'You have already paid. Fees are non-refundable: please contact the Fixture & Event Officer.',
@@ -561,6 +587,214 @@ export async function leave(ctx: BotContext, member: GuildMember, id: string): P
   return { ok: true, text: 'Removed you from this event.' };
 }
 
+/** "Pay / My booking": only the person sees it. */
+export async function myBooking(
+  ctx: BotContext,
+  member: GuildMember,
+  id: string,
+): Promise<{ text: string; components: ActionRowBuilder<ButtonBuilder>[] }> {
+  const ev = await loadEvent(ctx, id);
+  if (!ev) return { text: 'Event not found.', components: [] };
+  const account = await accountsCol(ctx).findOne({ discordId: member.id });
+  const k = account ? keyOf(account.sdkAccountId) : null;
+  const mine = k
+    ? ev.registrations.find((r) => r.driverId === k || r.accountId === account?.sdkAccountId)
+    : undefined;
+  const url = site(ev, ctx);
+  const link = url ? `${url}/portal/events?id=${id}` : '';
+  if (k && ev.waitingList.includes(k))
+    return {
+      text: `You are on the **waiting list** for **${ev.name}**. You move up automatically when a place frees.`,
+      components: [actions(id, { cancel: true, link })],
+    };
+  if (!mine)
+    return {
+      text: 'You are not registered for this event. Press **Register** first.',
+      components: [],
+    };
+  const head = `**Your booking: ${ev.name}**\n${ts(ev.startsAt)} · ${ev.circuit}`;
+  if (mine.state === 'pending_so')
+    return {
+      text: `${head}\nYour place is held. The Safeguarding Officer will check with your parent or guardian, then confirm.`,
+      components: [actions(id, { cancel: true, link })],
+    };
+  if (!ev.feePence)
+    return {
+      text: `${head}\nYou are registered. This event is free.`,
+      components: [actions(id, { cancel: true, link })],
+    };
+  if (ev.payMethod === 'circuit')
+    return {
+      text: `${head}\nSDK does not take the money for this event. Book and pay the circuit yourself (${gbp(ev.feePence)}):\n${ev.payInfo || 'The organiser will add how to pay.'}\nTell the circuit you are with Scotland Deaf Karting.`,
+      components: [actions(id, { cancel: true, link })],
+    };
+  if (mine.paid) return { text: `${head}\nPaid. You are booked. See you there.`, components: [] };
+  if (mine.claimedAt)
+    return {
+      text: `${head}\nThank you. You said you have paid ${gbp(ev.feePence)}. Staff will mark it paid when it reaches SDK's bank.`,
+      components: link ? [actions(id, { link })] : [],
+    };
+  return {
+    text: `${head}\nPay **${gbp(ev.feePence)}** by bank transfer to SDK. The SDK bank details and your payment reference are on your booking page (signed in).\nThen press **I have paid**. ${TERMS}`,
+    components: [actions(id, { paid: true, cancel: true, link })],
+  };
+}
+
+function actions(id: string, o: { paid?: boolean; cancel?: boolean; link?: string }) {
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (o.paid)
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(customId(PREFIX, 'paid', id))
+        .setLabel('I have paid')
+        .setStyle(ButtonStyle.Success),
+    );
+  if (o.link)
+    row.addComponents(
+      new ButtonBuilder()
+        .setStyle(ButtonStyle.Link)
+        .setLabel('Bank details and booking')
+        .setURL(o.link),
+    );
+  if (o.cancel)
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(customId(PREFIX, 'cancel', id))
+        .setLabel('Cancel my place')
+        .setStyle(ButtonStyle.Danger),
+    );
+  return row;
+}
+
+/** "I have paid" (SDK bank transfer). Staff then mark it Paid on the website. */
+export async function claimPaid(
+  ctx: BotContext,
+  member: GuildMember,
+  id: string,
+): Promise<BookResult> {
+  const ev = await loadEvent(ctx, id);
+  const account = await accountsCol(ctx).findOne({ discordId: member.id });
+  if (!ev || !account) return { ok: false, text: 'Booking not found.' };
+  if (ev.payMethod === 'circuit')
+    return { ok: false, text: 'For this event you pay the circuit directly, not SDK.' };
+  const k = keyOf(account.sdkAccountId);
+  const r = await eventsCol(ctx).updateOne(
+    {
+      _id: ev._id,
+      registrations: {
+        $elemMatch: { driverId: k, state: { $ne: 'pending_so' }, paid: false, claimedAt: null },
+      },
+    },
+    { $set: { 'registrations.$.claimedAt': new Date() } },
+  );
+  return r.modifiedCount
+    ? { ok: true, text: "Thank you. Staff will mark it paid when it reaches SDK's bank." }
+    : { ok: false, text: 'Nothing to mark as paid.' };
+}
+
+/* ── Events made with Discord's own "Create Event" ── */
+const payCodeFor = (type: string, d: Date) =>
+  `${{ race: 'R', practice: 'P', social: 'S' }[type] ?? 'E'}${String(d.getUTCDate()).padStart(2, '0')}${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+
+/**
+ * Someone made an event with Discord's "Create Event". Guardian copies it to the website so
+ * the website stays the one list of SDK events:
+ *  - staff (Volunteer and above) → Draft; members → "Awaiting approval".
+ *  - Discord's form has no type, places, fee or payment, so staff complete those on the website
+ *    before publishing. Members' events are always "pay the circuit yourself".
+ *  - Once published, Guardian uses this same Discord Event (no second one) and posts the sign-up.
+ * Events Guardian makes itself (from the website) are ignored here.
+ */
+export async function importScheduled(ctx: BotContext, se: GuildScheduledEvent): Promise<void> {
+  if (se.guildId !== ctx.guild.guildId || se.creatorId === ctx.client.user.id) return;
+  if (await eventsCol(ctx).findOne({ 'discord.scheduledEventId': se.id })) return;
+  const start = se.scheduledStartAt;
+  if (!start) return;
+  const creator = se.creatorId
+    ? await se.guild?.members.fetch(se.creatorId).catch(() => null)
+    : null;
+  const officers = await channel(ctx, 'officerText');
+  const who = creator ? await whoIs(ctx, creator) : { account: null, staff: false };
+  const member =
+    who.account?.membershipStatus === 'active' && who.account.membershipCategory !== 'junior';
+  if (!who.staff && !member) {
+    // Not allowed to create SDK events: tell the officers instead of copying it.
+    await officers?.send({
+      content: `A Discord Event "${se.name}" was made by ${creator?.displayName ?? 'someone'}, who cannot create SDK events (active adult members and staff only). It was not added to the website. Check it in the Events list.`,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+  const now = new Date();
+  const id = new mongoose.Types.ObjectId();
+  const doc = {
+    _id: id,
+    name: se.name.slice(0, 120),
+    type: 'practice',
+    circuit: (se.entityMetadata?.location ?? se.channel?.name ?? 'To be confirmed').slice(0, 120),
+    startsAt: start,
+    status: who.staff ? 'draft' : 'awaiting_approval',
+    capacity: 20,
+    feePence: null,
+    details: se.description?.slice(0, 4000) || null,
+    registrations: [],
+    waitingList: [],
+    payCode: payCodeFor('practice', start),
+    accessNotes: null,
+    cancelled: null,
+    circuitPayment: null,
+    unpaidAlertAt: null,
+    discord: { scheduledEventId: se.id, fromDiscord: true },
+    payMethod: 'circuit',
+    payInfo: null,
+    createdBy: who.account
+      ? {
+          accountId: who.account.sdkAccountId,
+          name: who.account.discordDisplayName || who.account.discordUsername,
+          staff: who.staff,
+        }
+      : null,
+    createdAt: now,
+    updatedAt: now,
+  } as unknown as KartEvent;
+  await eventsCol(ctx).insertOne(doc);
+  const url = (ctx.env.WEBSITE_URL ?? '').replace(/\/$/, '');
+  await officers?.send({
+    content: `New event from Discord: **${doc.name}** (${ts(start, 'f')}) by ${creator?.displayName ?? 'unknown'}${who.staff ? ' (staff)' : ' (member)'}.\nAdd the type, places, fee and how to pay, then set it to Upcoming to publish the sign-up.${url ? `\n${url}/staff/events?id=${String(id)}` : ''}`,
+    allowedMentions: { parse: [] },
+  });
+}
+
+/** Discord Event edited: copy name, time, place and description while the event is not yet published. */
+export async function updateScheduled(ctx: BotContext, se: GuildScheduledEvent): Promise<void> {
+  if (se.guildId !== ctx.guild.guildId || se.creatorId === ctx.client.user.id) return;
+  const start = se.scheduledStartAt;
+  await eventsCol(ctx).updateOne(
+    { 'discord.scheduledEventId': se.id, status: { $in: ['draft', 'awaiting_approval'] } },
+    {
+      $set: {
+        name: se.name.slice(0, 120),
+        ...(start ? { startsAt: start } : {}),
+        ...(se.entityMetadata?.location
+          ? { circuit: se.entityMetadata.location.slice(0, 120) }
+          : {}),
+        details: se.description?.slice(0, 4000) || null,
+        updatedAt: new Date(),
+      },
+    },
+  );
+}
+
+/** Discord Event deleted before it was published: remove the website copy too. */
+export async function deleteScheduled(ctx: BotContext, se: { id: string; guildId: string }): Promise<void> {
+  if (se.guildId !== ctx.guild.guildId) return;
+  await eventsCol(ctx).deleteOne({
+    'discord.scheduledEventId': se.id,
+    status: { $in: ['draft', 'awaiting_approval'] },
+    registrations: { $size: 0 },
+  });
+}
+
 /* ── Reminders + lock ── */
 async function tick(ctx: BotContext): Promise<void> {
   const now = Date.now();
@@ -599,7 +833,7 @@ async function tick(ctx: BotContext): Promise<void> {
         const msg = await fetchMessage(ctx, ev.discord?.channelId, ev.discord?.messageId);
         await ch.send({
           content:
-            `⏰ **${ev.name}** starts in **${h} hour${h === 1 ? '' : 's'}** (${ts(ev.startsAt, 't')}) at ${ev.circuit}.\n${going.map((d) => `<@${d}>`).join(' ')}`.slice(
+            `**${ev.name}** starts in **${h} hour${h === 1 ? '' : 's'}** (${ts(ev.startsAt, 't')}) at ${ev.circuit}.\n${going.map((d) => `<@${d}>`).join(' ')}`.slice(
               0,
               2000,
             ),

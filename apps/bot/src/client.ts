@@ -17,6 +17,8 @@ export function createClient(): Client {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
+      // Events made with Discord's own "Create Event" are copied to the website.
+      GatewayIntentBits.GuildScheduledEvents,
     ],
     // Receive "member left" even for members not in the bot's memory (e.g. after a restart).
     // Also receive deletes/edits of messages sent before the bot started.

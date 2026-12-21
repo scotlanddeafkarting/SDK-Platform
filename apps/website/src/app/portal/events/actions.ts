@@ -2,7 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
-import { bookEvent, claimEventPaid, joinWaitingList } from '@/lib/event-booking';
+import { bookEvent, cancelMyPlace, claimEventPaid, joinWaitingList } from '@/lib/event-booking';
+import { createEventRecord } from '@/lib/event-create';
 
 const back = (id: string, q: string): never => redirect(`/portal/events?id=${id}&${q}`);
 const fail = (id: string, e: unknown): never => {
@@ -45,4 +46,29 @@ export async function paidAction(fd: FormData) {
   }
   revalidatePath('/portal/events');
   back(id, 'ok=paid');
+}
+
+export async function cancelPlaceAction(fd: FormData) {
+  const user = await requireUser();
+  const id = str(fd, 'id');
+  try {
+    await cancelMyPlace(user, id);
+  } catch (e) {
+    fail(id, e);
+  }
+  revalidatePath('/portal/events');
+  back(id, 'ok=cancelled');
+}
+
+/** Active adult member creates an event: it waits for staff approval before it is published. */
+export async function createMemberEventAction(fd: FormData) {
+  const user = await requireUser();
+  try {
+    await createEventRecord(user, Object.fromEntries(fd));
+  } catch (e) {
+    if (e && typeof e === 'object' && 'digest' in e) throw e;
+    redirect(`/portal/events?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}`);
+  }
+  revalidatePath('/portal/events');
+  redirect('/portal/events?ok=created');
 }

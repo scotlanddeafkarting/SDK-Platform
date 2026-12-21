@@ -1,13 +1,14 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
+import { MessageFlags } from 'discord.js';
 import { PermissionLevel } from '../../../core/permissions/levels.js';
-import { customId, defineComponent } from '../../../core/types/Component.js';
-import { attend, leave, PREFIX, syncEvent, TERMS } from '../eventService.js';
+import { defineComponent } from '../../../core/types/Component.js';
+import { cancelPlace, claimPaid, myBooking, PREFIX, register, syncEvent } from '../eventService.js';
 
 /**
- * Event sign-up buttons on the #event-calendar post.
- *   sdkev:attend:<id>  → shows the terms with a Confirm button (only the person sees it)
- *   sdkev:confirm:<id> → books (or waiting list), then updates the post
- *   sdkev:leave:<id>   → removes their place (not if already paid)
+ * Buttons on the #event-calendar post (two only) and in the private "my booking" reply.
+ *   sdkev:register:<id> → registers (or waiting list for a full practice), then updates the post
+ *   sdkev:mine:<id>     → private reply: how to pay, I have paid, Cancel my place
+ *   sdkev:paid:<id>     → "I have paid" (SDK bank transfer)
+ *   sdkev:cancel:<id>   → gives the place back (not once paid)
  */
 export default defineComponent({
   prefix: PREFIX,
@@ -15,28 +16,20 @@ export default defineComponent({
   async execute(interaction, args, ctx) {
     if (!interaction.isButton()) return;
     const [action, id = ''] = args;
-    if (action === 'attend') {
-      await interaction.reply({
-        content: `**Before you sign up**\n${TERMS}\nJuniors (14–17): the Safeguarding Officer will check with your parent or guardian before your place is confirmed.`,
-        components: [
-          new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-              .setCustomId(customId(PREFIX, 'confirm', id))
-              .setLabel('I understand, sign me up')
-              .setStyle(ButtonStyle.Success),
-          ),
-        ],
-        flags: MessageFlags.Ephemeral,
-      });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (action === 'mine') {
+      const r = await myBooking(ctx, interaction.member, id);
+      await interaction.editReply({ content: r.text, components: r.components });
       return;
     }
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const result =
-      action === 'confirm'
-        ? await attend(ctx, interaction.member, id)
-        : action === 'leave'
-          ? await leave(ctx, interaction.member, id)
-          : null;
+      action === 'register'
+        ? await register(ctx, interaction.member, id)
+        : action === 'cancel'
+          ? await cancelPlace(ctx, interaction.member, id)
+          : action === 'paid'
+            ? await claimPaid(ctx, interaction.member, id)
+            : null;
     if (!result) {
       await interaction.editReply('This button is no longer active.');
       return;

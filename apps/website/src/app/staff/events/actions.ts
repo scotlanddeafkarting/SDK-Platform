@@ -9,6 +9,7 @@ import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
 import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
+import { createEventRecord } from '@/lib/event-create';
 import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
@@ -19,46 +20,15 @@ const done = (_id: string) => revalidatePath('/staff/events');
 
 export async function createEvent(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.create');
-  const d = z
-    .object({
-      name: z.string().trim().min(2).max(120),
-      type: z.enum(EVENT_TYPES),
-      circuit: z.string().trim().min(2).max(120),
-      startsAt: z
-        .string()
-        .min(10)
-        .transform((v) => new Date(v))
-        .refine((v) => !Number.isNaN(v.getTime()), 'Invalid date'),
-      capacity: z.coerce.number().int().min(1).max(500),
-      fee: z.string().trim().optional(),
-      details: z
-        .string()
-        .trim()
-        .max(4000)
-        .optional()
-        .transform((v) => v || null),
-      accessNotes: z
-        .string()
-        .trim()
-        .max(500)
-        .optional()
-        .transform((v) => v || null),
-    })
-    .parse(Object.fromEntries(formData));
-  const feePence = d.fee ? parsePence(d.fee) : null;
-  if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
-  await connectDb();
-  const { fee: _f, ...rest } = d;
-  const ev = await KartEvent.create({ ...rest, feePence, payCode: payCodeFor(rest) });
-  await audit({
-    actorAccountId: actor.accountId,
-    actorDiscordId: actor.discordId,
-    action: 'event.created',
-    targetId: String(ev._id),
-    after: { name: d.name, startsAt: d.startsAt },
-  });
+  let id = '';
+  try {
+    id = await createEventRecord(actor, Object.fromEntries(formData));
+  } catch (e) {
+    if (e && typeof e === 'object' && 'digest' in e) throw e;
+    redirect(`/staff/events?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}`);
+  }
   revalidatePath('/staff/events');
-  redirect(`/staff/events?id=${String(ev._id)}`);
+  redirect(`/staff/events?id=${id}`);
 }
 
 export async function setEventStatus(formData: FormData): Promise<void> {
@@ -207,13 +177,13 @@ export async function decideJuniorAction(formData: FormData): Promise<void> {
 export async function deleteEventAction(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.publish');
   const d = z.object({ id: oid, confirm: z.literal('DELETE') }).safeParse(Object.fromEntries(formData));
-  if (!d.success) redirect(`/staff/events?id=${String(formData.get('id') ?? '')}&err=${encodeURIComponent('Type DELETE to confirm.')}`);
+  if (!d.success) redirect(`/staff/events?id=${String(formData.get('id') ?? '')}&error=${encodeURIComponent('Type DELETE to confirm.')}`);
   const { id } = d.data;
   await connectDb();
   const ev = await KartEvent.findById(id);
   if (!ev) redirect('/staff/events');
   if (ev.registrations.some((r) => r.paid || r.claimedAt))
-    go(id, `err=${encodeURIComponent('Someone has paid or said they paid. Use "Cancel event" so their place moves.')}`);
+    go(id, `error=${encodeURIComponent('Someone has paid or said they paid. Use "Cancel event" so their place moves.')}`);
   await queueEventDelete(id, (ev.discord as Record<string, unknown> | null) ?? null);
   await KartEvent.deleteOne({ _id: ev._id });
   await audit({
