@@ -235,3 +235,11 @@ export async function saveTeamsAction(formData: FormData): Promise<void> {
   done(id);
   go(id, 'ok=Teams saved');
 }
+
+/** Ask SDK Guardian to redraw the Discord post (if it looks out of date). */
+export async function refreshDiscordAction(formData: FormData): Promise<void> {
+  await requirePermission('events.update');
+  const id = String(formData.get('id') ?? '');
+  await queueEventSync(id);
+  go(id, 'tab=discord&ok=Discord post refresh requested');
+}
