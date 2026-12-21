@@ -286,8 +286,10 @@ async function render(ctx: BotContext, ev: KartEvent) {
         : []),
       {
         name: 'How to enter',
-        value:
-          'Enter and pay the host club directly. Press **Pay / My booking** for the entry link. SDK takes no money.',
+        value: (ev.payInfo && !ev.payInfo.startsWith('https://')
+          ? `${ev.payInfo}\nEnter and pay the host club directly. SDK takes no money.`
+          : 'Enter and pay the host club directly. Press **Pay / My booking** for the entry link. SDK takes no money.'
+        ).slice(0, 1024),
       },
     );
   } else
@@ -708,7 +710,7 @@ export async function myBooking(
         .setStyle(ButtonStyle.Danger),
     );
     return {
-      text: `${head}\nYou are on SDK's Going list.\n**You still need to enter with the host club (${x.hostClub})**${x.entryDeadline ? ` by ${ts(x.entryDeadline, 'D')}` : ''}.${x.feeText ? `\nEntry fee ${x.feeText}, paid to the host club.` : ''} SDK takes no money.\nTravel and hotel: talk with the others going.`,
+      text: `${head}\nYou are on SDK's Going list.\n**You still need to enter with the host club (${x.hostClub})**${x.entryDeadline ? ` by ${ts(x.entryDeadline, 'D')}` : ''}.${ev.payInfo && !ev.payInfo.startsWith('https://') ? `\n${ev.payInfo}` : ''}${x.feeText ? `\nEntry fee ${x.feeText}, paid to the host club.` : ''} SDK takes no money.\nTravel and hotel: talk with the others going.`,
       components: [row],
     };
   }

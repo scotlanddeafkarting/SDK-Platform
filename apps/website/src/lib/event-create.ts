@@ -97,7 +97,8 @@ function shapeFor(d: EventInput, type: EventType, staff: boolean, feePence: numb
   }
   if (!staff) throw new Error('Only SDK staff can create external events.');
   if (!d.hostClub || !d.country) throw new Error('Add the host club and the country.');
-  if (!d.payInfo || !/^https:\/\//i.test(d.payInfo)) throw new Error("Add the host club's entry page as a link starting with https://");
+  // A link to the host's entry page, or how to enter, e.g. "Contact NIDKC for payment details".
+  if (!d.payInfo) throw new Error('Add how to enter: the host club\'s entry page (link) or e.g. "Contact NIDKC for payment details".');
   if (d.docLinks && !/^https:\/\//i.test(d.docLinks)) throw new Error('Document link must start with https://');
   const date = (v?: string) => (v ? fromUkLocal(v.length === 10 ? `${v}T23:59` : v) : null);
   const external: ExternalInfo = {

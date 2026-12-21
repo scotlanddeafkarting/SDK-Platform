@@ -63,7 +63,7 @@ export function EventFields({ v, staff }: { v?: Partial<EventValues>; staff: boo
       </label>
       {staff ? (
         <label className="text-sm font-semibold">
-          How do people pay?
+          How do people pay? (not used for external events)
           <select name="payMethod" defaultValue={v?.payMethod ?? 'sdk_bank'} className={field}>
             <option value="sdk_bank">SDK bank transfer (Treasurer pays the circuit)</option>
             <option value="circuit">Pay the circuit yourself (online or on the day)</option>
@@ -80,8 +80,8 @@ export function EventFields({ v, staff }: { v?: Partial<EventValues>; staff: boo
         <fieldset className="grid gap-3 rounded-lg p-3 ring-1 ring-slate-200 sm:col-span-2 sm:grid-cols-2">
           <legend className="px-1 text-sm font-bold text-saltire">External event only (another club hosts)</legend>
           <p className="text-xs text-slate-500 sm:col-span-2">
-            Members enter and pay the host club directly. SDK takes no money. Register only shows who is going, so people can share travel. Put the host&apos;s
-            entry page in the &quot;booking link&quot; box above.
+            Members enter and pay the host club directly. SDK takes no money. Register only shows who is going, so people can share travel. In the &quot;booking
+            link or payment instructions&quot; box above, put the host&apos;s entry page link, or e.g. &quot;Contact NIDKC for payment details&quot;.
           </p>
           <label className="text-sm font-semibold">
             Host club

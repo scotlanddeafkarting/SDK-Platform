@@ -223,8 +223,11 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                     Register here so other SDK members can see you are going and share travel. <strong>You still enter and pay the host club yourself.</strong>{' '}
                     SDK takes no money.
                   </p>
+                  {sel.payInfo && !sel.payInfo.startsWith('https://') && (
+                    <p className="mt-3 rounded-lg bg-mist p-3 text-sm font-semibold">How to enter: {sel.payInfo}</p>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {sel.payInfo && (
+                    {sel.payInfo?.startsWith('https://') && (
                       <a href={sel.payInfo} target="_blank" rel="noopener noreferrer" className={btn}>
                         Host entry page
                       </a>
