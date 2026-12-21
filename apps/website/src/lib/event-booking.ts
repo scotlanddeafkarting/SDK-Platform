@@ -11,13 +11,13 @@ import { Account } from './models';
 import { accountsWithPermission, pushTo } from './push';
 
 /**
- * Member side of Events (practice and social bookings), cancelling with moved places,
- * and the "still unpaid 2 days before" staff alert.
- *  - Practice + social: active members and staff book themselves. Races: entered by the Fixture & Event Officer / staff.
+ * Member side of Events (bookings), cancelling with moved places, and the "still unpaid 2 days before" staff alert.
+ *  - Active members and staff book every event type themselves; staff can also enter drivers.
  *  - Waiting list: practice sessions only.
  *  - Juniors can book; the place waits for the Safeguarding Officer, who checks with the parent / guardian.
  *  - Every change is sent to SDK Guardian (event.sync), which updates Discord.
- *  - Members pay SDK (bank transfer, "I have paid"; staff mark Paid). The Treasurer pays the circuit.
+ *  - SDK bank events: members pay SDK ("I have paid"; staff mark Paid), the Treasurer pays the circuit.
+ *    Pay-yourself and other country events: members pay the circuit / host directly; SDK takes no money.
  *  - Fees are non-refundable and non-transferable to another person. If SDK cancels, places move to another event.
  */
 export const EVENT_TERMS =
@@ -27,12 +27,26 @@ const key = (accountId: string) => `acc:${accountId}`;
 const who = (u: CurrentUser) => u.displayName || u.username;
 const places = (e: Pick<KartEventDoc, 'registrations'>) => e.registrations.length;
 
+const TYPE_CODE: Record<KartEventDoc['type'], string> = {
+  practice: 'P',
+  league: 'L',
+  duo: 'D',
+  quad: 'Q',
+  sdk_open: 'O',
+  external: 'X',
+  edkc_individual: 'I',
+  edkc_team: 'T',
+  race: 'R',
+  social: 'S',
+  other: 'E',
+};
+
 /** Short code used in bank references: type letter + day + month, e.g. "P0702". */
 export function payCodeFor(e: Pick<KartEventDoc, 'type' | 'startsAt'>): string {
   const d = new Date(e.startsAt);
   const dd = String(d.getUTCDate()).padStart(2, '0');
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  return `${{ race: 'R', practice: 'P', social: 'S', external: 'X', other: 'E' }[e.type]}${dd}${mm}`;
+  return `${TYPE_CODE[e.type]}${dd}${mm}`;
 }
 
 /** Bank reference for this person and event, max 18 characters, e.g. "A FITZP P0702". */

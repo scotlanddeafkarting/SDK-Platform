@@ -9,7 +9,7 @@ import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
 import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
-import { createEventRecord, updateEventRecord } from '@/lib/event-create';
+import { checkHostLogo, createEventRecord, saveDrawnTeams, stashHostLogo, updateEventRecord } from '@/lib/event-create';
 import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
@@ -22,7 +22,9 @@ export async function createEvent(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.create');
   let id = '';
   try {
+    const logo = checkHostLogo(formData.get('hostLogo'));
     id = await createEventRecord(actor, Object.fromEntries(formData));
+    await stashHostLogo(id, logo);
   } catch (e) {
     if (e && typeof e === 'object' && 'digest' in e) throw e;
     redirect(`/staff/events?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}`);
@@ -202,10 +204,28 @@ export async function editEventAction(formData: FormData): Promise<void> {
   const actor = await requirePermission('events.update');
   const id = String(formData.get('id') ?? '');
   try {
+    const logo = checkHostLogo(formData.get('hostLogo'));
     await updateEventRecord(actor, id, Object.fromEntries(formData));
+    await stashHostLogo(id, logo);
   } catch (e) {
     failTo(id, e);
   }
   done(id);
   go(id, 'ok=Event saved');
+}
+
+/** Duo / Quad: save the teams as drawn on the outside wheel. */
+export async function saveTeamsAction(formData: FormData): Promise<void> {
+  const actor = await requirePermission('events.update');
+  const id = String(formData.get('id') ?? '');
+  const teamOf: Record<string, number> = {};
+  for (const [k, v] of formData.entries()) if (k.startsWith('team:') && typeof v === 'string' && v) teamOf[k.slice(5)] = Number(v);
+  const link = String(formData.get('drawLink') ?? '').trim() || null;
+  try {
+    await saveDrawnTeams(actor, id, teamOf, link);
+  } catch (e) {
+    failTo(id, e);
+  }
+  done(id);
+  go(id, 'ok=Teams saved');
 }

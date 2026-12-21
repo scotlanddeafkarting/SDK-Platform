@@ -191,12 +191,14 @@ export function buildNameModal(): ModalBuilder {
         .setRequired(true),
     );
 
-  return new ModalBuilder()
-    .setCustomId(IDS.nameForm)
-    .setTitle('Set your name')
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- classic layout on purpose: works on older phone apps
-    .addComponents(
-      input(IDS.firstNameInput, 'First name', 'e.g. Jamie'),
-      input(IDS.surnameInput, 'Surname (shown as your nickname)', 'e.g. Mackenzie'),
-    );
+  return (
+    new ModalBuilder()
+      .setCustomId(IDS.nameForm)
+      .setTitle('Set your name')
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- classic layout on purpose: works on older phone apps
+      .addComponents(
+        input(IDS.firstNameInput, 'First name', 'e.g. Jamie'),
+        input(IDS.surnameInput, 'Surname (shown as your nickname)', 'e.g. Mackenzie'),
+      )
+  );
 }

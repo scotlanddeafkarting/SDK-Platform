@@ -63,15 +63,55 @@ export function eligibility(
 }
 
 /* ── Events ── */
-export const EVENT_TYPES = ['race', 'practice', 'social', 'external', 'other'] as const;
+/** Event types staff can create (pick one first; the form shows only its boxes). */
+export const NEW_EVENT_TYPES = ['practice', 'league', 'duo', 'quad', 'sdk_open', 'external', 'edkc_individual', 'edkc_team'] as const;
+/** race / social / other: older events only (no longer offered). */
+export const EVENT_TYPES = [...NEW_EVENT_TYPES, 'race', 'social', 'other'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+export type NewEventType = (typeof NEW_EVENT_TYPES)[number];
 export const EVENT_TYPE_LABEL: Record<EventType, string> = {
+  practice: 'Practice session',
+  league: 'League championship',
+  duo: 'Duo championship',
+  quad: 'Quad championship',
+  sdk_open: 'SDK Open Championship',
+  external: 'Other country open championship',
+  edkc_individual: 'EDKC: individual race',
+  edkc_team: 'EDKC: team race',
   race: 'Championship race',
-  practice: 'Practice',
   social: 'Social / rental',
-  external: 'External event (another club hosts)',
   other: 'Other',
 };
+export const EVENT_TYPE_HINT: Record<NewEventType, string> = {
+  practice: 'SDK bank or pay yourself · circuit link',
+  league: 'Round of the season · SDK bank',
+  duo: 'Pairs drawn on the wheel · SDK bank',
+  quad: 'Teams of 4 drawn on the wheel · SDK bank',
+  sdk_open: 'SDK hosts · SDK bank',
+  external: 'Another club hosts · pay yourself · link · host logo',
+  edkc_individual: 'SDK bank or pay yourself',
+  edkc_team: 'Team from Team Management · SDK bank or pay yourself',
+};
+/** Which payment methods each type allows (first = default). */
+export const TYPE_PAY: Record<EventType, readonly PayMethod[]> = {
+  practice: ['circuit', 'sdk_bank'],
+  league: ['sdk_bank'],
+  duo: ['sdk_bank'],
+  quad: ['sdk_bank'],
+  sdk_open: ['sdk_bank'],
+  external: ['circuit'],
+  edkc_individual: ['sdk_bank', 'circuit'],
+  edkc_team: ['sdk_bank', 'circuit'],
+  race: ['sdk_bank', 'circuit'],
+  social: ['sdk_bank', 'circuit'],
+  other: ['sdk_bank', 'circuit'],
+};
+/** Championship kind for types that count towards a season. */
+export const TYPE_CHAMP: Partial<Record<EventType, 'league' | 'duo' | 'quad'>> = { league: 'league', duo: 'duo', quad: 'quad' };
+/** Places = NO_LIMIT means the staff left Places empty. */
+export const NO_LIMIT = 500;
+/** Team size for wheel-drawn teams. */
+export const TEAM_SIZE: Partial<Record<EventType, number>> = { duo: 2, quad: 4 };
 
 /** External event: another club hosts it (e.g. an open championship abroad). SDK only shares it: members enter and pay the host. */
 export interface ExternalInfo {
@@ -142,6 +182,11 @@ export interface KartEventDoc {
   /** circuit: booking link or instructions, e.g. "Pay at reception on the day". */
   payInfo?: string | null;
   external?: ExternalInfo | null;
+  /** League / Duo / Quad: the championship season and round this event counts for. */
+  champ?: { championshipId: string; round: string } | null;
+  /** Duo / Quad: teams as drawn on the outside wheel, plus a link to the wheel result. */
+  teams?: { name: string; drivers: string[] }[];
+  drawLink?: string | null;
   createdBy?: { accountId: string; name: string; staff: boolean } | null;
   /** Written by SDK Guardian: Discord Event, sign-up post, announcement, reminders sent. */
   discord?: Record<string, unknown> | null;
@@ -150,7 +195,7 @@ export interface KartEventDoc {
 const eventSchema = new Schema<KartEventDoc>(
   {
     name: { type: String, required: true, maxlength: 120 },
-    type: { type: String, enum: EVENT_TYPES, default: 'race' },
+    type: { type: String, enum: EVENT_TYPES, default: 'practice' },
     circuit: { type: String, required: true, maxlength: 120 },
     startsAt: { type: Date, required: true, index: true },
     status: { type: String, enum: EVENT_STATUSES, default: 'draft' },
@@ -188,6 +233,9 @@ const eventSchema = new Schema<KartEventDoc>(
     payMethod: { type: String, enum: PAY_METHODS, default: 'sdk_bank' },
     payInfo: { type: String, maxlength: 500, default: null },
     external: { type: Schema.Types.Mixed, default: null },
+    champ: { type: Schema.Types.Mixed, default: null },
+    teams: { type: Schema.Types.Mixed, default: [] },
+    drawLink: { type: String, maxlength: 500, default: null },
     createdBy: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true, collection: 'kart_events' },

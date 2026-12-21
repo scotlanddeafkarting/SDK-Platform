@@ -6,9 +6,24 @@ import { requireUser } from '@/lib/auth/session';
 import { redirect } from 'next/navigation';
 import { connectDb } from '@/lib/db';
 import { formatGBP } from '@/lib/finance/money';
-import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, PAY_METHOD_LABEL, type EventStatus } from '@/lib/karting';
+import {
+  CATEGORY_LABEL,
+  Championship,
+  Driver,
+  EVENT_STATUS_LABEL,
+  EVENT_TYPE_HINT,
+  EVENT_TYPE_LABEL,
+  getEdkcSelection,
+  KartEvent,
+  NEW_EVENT_TYPES,
+  NO_LIMIT,
+  PAY_METHOD_LABEL,
+  TEAM_SIZE,
+  type EventStatus,
+  type NewEventType,
+} from '@/lib/karting';
 import { Account } from '@/lib/models';
-import { EventFields } from '@/components/EventFields';
+import { EventFields, type SeasonOption } from '@/components/EventFields';
 import { toUkLocal } from '@/lib/event-create';
 import {
   cancelEventAction,
@@ -17,6 +32,7 @@ import {
   editEventAction,
   createEvent,
   registerDriver,
+  saveTeamsAction,
   setEventStatus,
   updateRegistration,
 } from './actions';
@@ -61,19 +77,28 @@ function Toggle({ id, driverId, f, on, labels }: { id: string; driverId: string;
   );
 }
 
-export default async function EventsPage({ searchParams }: { searchParams: Promise<{ s?: string; id?: string; ok?: string; error?: string }> }) {
+export default async function EventsPage({ searchParams }: { searchParams: Promise<{ s?: string; id?: string; ok?: string; error?: string; new?: string }> }) {
   // Fixture & Event Officer / staff manage events; the Safeguarding Officer opens it to confirm junior places.
   const user = await requireUser();
   if (!user.permissions.includes('events.update') && !user.permissions.includes('safeguarding.manage')) redirect('/portal?denied=1');
   const isSO = user.permissions.includes('safeguarding.manage');
   const canCreate = user.permissions.includes('events.create');
   const canPublish = user.permissions.includes('events.publish');
-  const { s = '', id, ok, error } = await searchParams;
+  const { s = '', id, ok, error, new: newType } = await searchParams;
   await connectDb();
-  const [events, drivers] = await Promise.all([
+  const [events, drivers, champs, edkc] = await Promise.all([
     KartEvent.find().sort({ startsAt: -1 }).limit(200).lean(),
     Driver.find({ active: true }).sort({ number: 1 }).lean(),
+    Championship.find({}, { season: 1, kind: 1, name: 1, rounds: 1 }).sort({ season: -1 }).lean(),
+    getEdkcSelection(),
   ]);
+  const seasons: SeasonOption[] = champs.map((c) => ({
+    id: String(c._id),
+    name: `${c.season} ${c.name}`,
+    kind: c.kind,
+    rounds: c.rounds.map((x) => ({ name: x.name, free: !x.eventId })),
+  }));
+  const pickType = (NEW_EVENT_TYPES as readonly string[]).includes(newType ?? '') ? (newType as NewEventType) : null;
   const byId = new Map(drivers.map((d) => [String(d._id), d]));
   // Member bookings use "acc:<accountId>"; names for the waiting list come from the account.
   const accKeys = [...new Set(events.flatMap((e) => e.waitingList.filter((w) => w.startsWith('acc:')).map((w) => w.slice(4))))];
@@ -229,15 +254,14 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </p>
                     {sel.status === 'awaiting_approval' && (
                       <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
-                        <strong>Created by a member.</strong> Check the details, then press <strong>Approve and publish</strong> to publish it on the website
-                        and Discord. Members pay the circuit directly for their events; SDK takes no money.
+                        <strong>Waiting for approval.</strong> Check the details, then press <strong>Approve and publish</strong>.
                       </p>
                     )}
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       {(
                         [
                           ['Registered', sel.registrations.length],
-                          ['Places', sel.capacity],
+                          ['Places', sel.capacity >= NO_LIMIT ? 'No limit' : sel.capacity],
                           ['Waiting list', sel.waitingList.length],
                           ['Paid', sel.registrations.filter((r) => r.paid).length],
                         ] as const
@@ -273,9 +297,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                           <input type="hidden" name="id" value={sid} />
                           <EventFields
                             staff
+                            type={sel.type}
+                            seasons={seasons}
                             v={{
                               name: sel.name,
-                              type: sel.type,
+                              championshipId: sel.champ?.championshipId ?? '',
+                              round: sel.champ?.round ?? '',
                               circuit: sel.circuit,
                               startsAt: toUkLocal(new Date(sel.startsAt)),
                               capacity: sel.capacity,
@@ -371,6 +398,84 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                       </p>
                     );
                   })()}
+
+                  {TEAM_SIZE[sel.type] && (
+                    <section className={card}>
+                      <h2 className={h2}>Teams (drawn on the wheel)</h2>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Draw the {TEAM_SIZE[sel.type] === 2 ? 'pairs' : 'teams of 4'} on the outside wheel website, then enter the result here and paste the
+                        wheel result link so members can check it. Discord shows the teams.
+                      </p>
+                      {sel.registrations.length === 0 ? (
+                        <p className="mt-3 text-sm text-slate-500">Nobody registered yet.</p>
+                      ) : (
+                        <form action={saveTeamsAction} className="mt-3 space-y-3">
+                          <input type="hidden" name="id" value={sid} />
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {sel.registrations.map((r) => {
+                              const team = (sel.teams ?? []).findIndex((t) => t.drivers.includes(r.driverId)) + 1;
+                              return (
+                                <label key={r.driverId} className="flex items-center justify-between gap-2 rounded-md p-2 text-sm ring-1 ring-slate-200">
+                                  <span>{nameOf(r.driverId, r.name)}</span>
+                                  <select name={`team:${r.driverId}`} defaultValue={team || ''} className="h-9 rounded-md border px-2 text-sm">
+                                    <option value="">No team</option>
+                                    {Array.from({ length: Math.ceil(sel.registrations.length / TEAM_SIZE[sel.type]!) }, (_, i) => (
+                                      <option key={i} value={i + 1}>
+                                        Team {i + 1}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <label className="block text-sm font-semibold">
+                            Wheel result link (proof of the draw)
+                            <input
+                              name="drawLink"
+                              defaultValue={sel.drawLink ?? ''}
+                              placeholder="https://…"
+                              className="mt-1 block h-10 w-full rounded-md border px-2 text-sm"
+                            />
+                          </label>
+                          <button type="submit" className="h-10 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark">
+                            Save teams
+                          </button>
+                        </form>
+                      )}
+                    </section>
+                  )}
+
+                  {sel.type === 'edkc_team' && (
+                    <section className={card}>
+                      <h2 className={h2}>EDKC team (from Team Management)</h2>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {(['men', 'women'] as const).map((g) => (
+                          <div key={g} className="rounded-lg bg-mist p-3 text-sm">
+                            <p className="font-bold">{g === 'men' ? 'Men’s team' : 'Women’s team'}</p>
+                            <p className="mt-2 text-xs font-bold uppercase text-saltire">Selected</p>
+                            <ol className="list-decimal pl-5">
+                              {(edkc?.selected[g] ?? []).map((d) => (
+                                <li key={d}>
+                                  {byId.get(d)?.name ?? 'Driver'}
+                                  {edkc?.captains[g] === d ? ' (captain)' : ''}
+                                </li>
+                              ))}
+                            </ol>
+                            <p className="mt-2 text-xs font-bold uppercase text-slate-500">Reserves</p>
+                            <ol className="list-decimal pl-5 text-slate-600">
+                              {(edkc?.reserves[g] ?? []).map((d) => (
+                                <li key={d}>{byId.get(d)?.name ?? 'Driver'}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        ))}
+                      </div>
+                      <Link href="/staff/teams" className="mt-3 inline-block text-sm font-semibold text-saltire underline">
+                        Change the team in Team Management
+                      </Link>
+                    </section>
+                  )}
 
                   <section className={card}>
                     <h2 className={h2}>Registrations &amp; check-in</h2>
@@ -532,15 +637,31 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           {canCreate && (
             <section className={card}>
               <h2 className={h2}>New event</h2>
-              <form action={createEvent} className="mt-3 grid gap-3 sm:grid-cols-2">
-                <EventFields staff />
-                <p className="text-xs text-slate-500 sm:col-span-2">
-                  New events start as <strong>Draft</strong>. Press <strong>Publish</strong> when ready (needs events.publish).
-                </p>
-                <button type="submit" className="h-11 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark sm:w-fit">
-                  Create event
-                </button>
-              </form>
+              <p className="mt-1 text-sm text-slate-600">Pick the type first. The form then shows only the boxes for that type.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {NEW_EVENT_TYPES.map((t) => (
+                  <Link
+                    key={t}
+                    href={`/staff/events?new=${t}#new-event`}
+                    aria-current={pickType === t ? 'true' : undefined}
+                    className={`rounded-lg p-3 text-sm ring-1 ${pickType === t ? 'bg-blue-50 ring-2 ring-saltire' : 'ring-slate-200 hover:bg-slate-50'}`}
+                  >
+                    <span className="block font-bold text-ink">{EVENT_TYPE_LABEL[t]}</span>
+                    <span className="mt-1 block text-xs text-slate-500">{EVENT_TYPE_HINT[t]}</span>
+                  </Link>
+                ))}
+              </div>
+              {pickType && (
+                <form id="new-event" action={createEvent} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
+                  <EventFields staff type={pickType} seasons={seasons} />
+                  <p className="text-xs text-slate-500 sm:col-span-2">
+                    New events start as <strong>Draft</strong>. Press <strong>Publish</strong> when ready (needs events.publish).
+                  </p>
+                  <button type="submit" className="h-11 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark sm:w-fit">
+                    Create event
+                  </button>
+                </form>
+              )}
             </section>
           )}
         </div>

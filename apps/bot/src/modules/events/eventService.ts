@@ -5,16 +5,19 @@
  *  - Website → job `event.sync {eventId}` whenever an event is published, changed, booked or cancelled.
  *    Guardian then keeps the Discord Event, the sign-up post in #event-calendar and (once) the
  *    announcement in #announcement up to date.
- *  - Discord sign-up: Attend / Not attending buttons on the post. Guardian books directly on the
- *    website's event record (same rules as the website), so both always show the same list.
+ *  - Discord sign-up: Register and Pay / My booking buttons on the post. Guardian books directly on
+ *    the website's event record (same rules as the website), so both always show the same list.
  *  - Reminders 48 h, 24 h, 6 h, 3 h and 1 h before, in #event-calendar, pinging only people going.
+ *    Other country events also get entry deadline reminders.
+ *  - Events made with Discord's own "Create Event" are copied to the website.
  *
- * Rules: practice + social are booked by active members and staff; races are entered by the
- * Fixture & Event Officer. Juniors can sign up; their place waits for the Safeguarding Officer,
- * who checks with the parent or guardian. Waiting list: practice only. Fees are non-refundable.
+ * Rules: active members and staff register for every event type. Juniors can register; their place
+ * waits for the Safeguarding Officer, who checks with the parent or guardian. Waiting list: practice
+ * only. Fees are non-refundable.
  */
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
@@ -27,7 +30,9 @@ import {
   type Message,
   type SendableChannels,
 } from 'discord.js';
+import path from 'node:path';
 import mongoose from 'mongoose';
+import { ASSETS_DIR } from '../../config/paths.js';
 import { COLOURS } from '../../config/constants.js';
 import { findChannel } from '../../config/guild.js';
 import { getPermissionLevel, PermissionLevel } from '../../core/permissions/levels.js';
@@ -43,12 +48,22 @@ const EVENT_HOURS = 4; // Discord Events need an end time; SDK events last about
 export const TERMS =
   'Event fees are **non-refundable** and **non-transferable to another person**. If SDK cancels the event, your place moves to another SDK event.';
 const TYPE_LABEL: Record<string, string> = {
+  practice: 'Practice session',
+  league: 'League championship',
+  duo: 'Duo championship',
+  quad: 'Quad championship',
+  sdk_open: 'SDK Open Championship',
+  external: 'Other country open championship',
+  edkc_individual: 'EDKC: individual race',
+  edkc_team: 'EDKC: team race',
   race: 'Championship race',
-  practice: 'Practice',
   social: 'Social / rental',
-  external: 'External event',
   other: 'Event',
 };
+/** SDK secondary logo, shown on every event post (top right). */
+const SDK_LOGO = 'sdk-logo-secondary.png';
+/** Places = 500 means staff left Places empty (same as the website's NO_LIMIT). */
+const NO_LIMIT = 500;
 
 interface Reg {
   driverId: string;
@@ -73,12 +88,26 @@ interface DiscordInfo {
   locked?: boolean;
   siteUrl?: string | null;
   fromDiscord?: boolean;
+  /** The post carries the SDK logo / the host club logo as attachments. */
+  logo?: boolean;
+  hostLogo?: string | null;
   deadlineReminders?: number[];
 }
 export interface KartEvent {
   _id: mongoose.Types.ObjectId;
   name: string;
-  type: 'race' | 'practice' | 'social' | 'external' | 'other';
+  type:
+    | 'practice'
+    | 'league'
+    | 'duo'
+    | 'quad'
+    | 'sdk_open'
+    | 'external'
+    | 'edkc_individual'
+    | 'edkc_team'
+    | 'race'
+    | 'social'
+    | 'other';
   circuit: string;
   startsAt: Date;
   status: 'awaiting_approval' | 'draft' | 'upcoming' | 'postponed' | 'cancelled' | 'finished';
@@ -102,6 +131,9 @@ export interface KartEvent {
     docLinks: string | null;
   } | null;
   createdBy?: { accountId: string; name: string; staff: boolean } | null;
+  champ?: { championshipId: string; round: string } | null;
+  teams?: { name: string; drivers: string[] }[];
+  drawLink?: string | null;
 }
 interface Account {
   sdkAccountId: string;
@@ -209,7 +241,47 @@ function stateOf(ev: KartEvent): State {
   return '';
 }
 
-async function render(ctx: BotContext, ev: KartEvent) {
+/** EDKC team from Team Management (website): selected drivers and reserves, men and women. */
+async function edkcTeam(ctx: BotContext): Promise<string | null> {
+  const sel = await websiteDb(ctx)
+    .collection<{
+      key: string;
+      captains?: Record<string, string | null>;
+      selected?: Record<string, string[]>;
+      reserves?: Record<string, string[]>;
+    }>('team_selections')
+    .findOne({ key: 'edkc' });
+  if (!sel) return null;
+  const ids = [...Object.values(sel.selected ?? {}), ...Object.values(sel.reserves ?? {})].flat();
+  const drivers = ids.length
+    ? await driversCol(ctx)
+        .find({
+          _id: {
+            $in: ids
+              .filter((i) => mongoose.isValidObjectId(i))
+              .map((i) => new mongoose.Types.ObjectId(i)),
+          },
+        })
+        .toArray()
+    : [];
+  const n = new Map(drivers.map((d) => [String(d._id), d.name]));
+  const line = (g: 'men' | 'women', label: string) => {
+    const s = (sel.selected?.[g] ?? []).map(
+      (d) => `${n.get(d) ?? 'Driver'}${sel.captains?.[g] === d ? ' (C)' : ''}`,
+    );
+    const r = (sel.reserves?.[g] ?? []).map((d) => n.get(d) ?? 'Driver');
+    return s.length || r.length
+      ? `**${label}:** ${s.join(', ') || '-'}${r.length ? `\nReserves: ${r.join(', ')}` : ''}`
+      : '';
+  };
+  return [line('men', 'Men'), line('women', 'Women')].filter(Boolean).join('\n') || null;
+}
+
+async function render(
+  ctx: BotContext,
+  ev: KartEvent,
+  logos?: { sdk: boolean; host: string | null },
+) {
   const st = stateOf(ev);
   const { label } = await people(ctx, ev);
   const booked = ev.registrations.filter((r) => r.state !== 'pending_so');
@@ -301,7 +373,10 @@ async function render(ctx: BotContext, ev: KartEvent) {
       },
       {
         name: 'Places',
-        value: `${ev.registrations.length} / ${ev.capacity}${free === 0 ? ' · FULL' : ` · ${free} left`}`,
+        value:
+          ev.capacity >= NO_LIMIT
+            ? `${ev.registrations.length} going · no limit`
+            : `${ev.registrations.length} / ${ev.capacity}${free === 0 ? ' · FULL' : ` · ${free} left`}`,
         inline: true,
       },
     );
@@ -337,6 +412,34 @@ async function render(ctx: BotContext, ev: KartEvent) {
   const by = ev.createdBy
     ? `Created by ${ev.createdBy.staff ? 'SDK staff' : 'SDK member'} ${ev.createdBy.name}. `
     : '';
+  if (ev.champ) e.addFields({ name: 'Championship', value: ev.champ.round, inline: true });
+  if (ev.teams?.length) {
+    const nameOf = (k: string) => {
+      const reg = ev.registrations.find((x) => x.driverId === k);
+      return reg ? label(k, reg) : 'Driver';
+    };
+    e.addFields({
+      name: 'Teams (drawn on the wheel)',
+      value: (
+        ev.teams
+          .map((t) => ({
+            ...t,
+            drivers: t.drivers.filter((k) => ev.registrations.some((x) => x.driverId === k)),
+          }))
+          .filter((t) => t.drivers.length)
+          .map((t) => `**${t.name}:** ${t.drivers.map(nameOf).join(' + ')}`)
+          .join('\n') + (ev.drawLink ? `\n[Wheel result](${ev.drawLink})` : '')
+      ).slice(0, 1024),
+    });
+  }
+  if (ev.type === 'edkc_team') {
+    const team = await edkcTeam(ctx);
+    if (team) e.addFields({ name: 'EDKC team (Team Management)', value: team.slice(0, 1024) });
+  }
+  const sdkLogo = logos?.sdk ?? !!ev.discord?.logo;
+  const hostLogo = logos?.host ?? ev.discord?.hostLogo ?? null;
+  if (sdkLogo) e.setThumbnail(`attachment://${SDK_LOGO}`);
+  if (hostLogo) e.setImage(`attachment://${hostLogo}`);
   e.setFooter({
     text: `${by}${st ? 'Sign-up closed.' : 'Fees are non-refundable and cannot be transferred to another person.'}`.slice(
       0,
@@ -462,13 +565,38 @@ export async function syncEvent(ctx: BotContext, id: string, siteUrl?: string): 
     return ev.discord?.scheduledEventId ?? null;
   });
 
-  const post = await render(ctx, ev);
   let msg = await fetchMessage(ctx, ev.discord?.channelId, ev.discord?.messageId);
+  // Logos: the SDK logo goes on once; an uploaded host club logo is sent once, then deleted from the database.
+  const files: AttachmentBuilder[] = [];
+  const needSdk = !msg || !ev.discord?.logo;
+  if (needSdk)
+    files.push(
+      new AttachmentBuilder(path.join(ASSETS_DIR, 'branding', SDK_LOGO), { name: SDK_LOGO }),
+    );
+  const upload =
+    ev.status === 'upcoming'
+      ? await mongoose.connection.db
+          ?.collection<{ eventId: string; name: string; data: mongoose.mongo.Binary }>(
+            'event_logos',
+          )
+          .findOne({ eventId: id })
+      : null;
+  if (upload)
+    files.push(new AttachmentBuilder(Buffer.from(upload.data.buffer), { name: upload.name }));
+  const hostLogo = upload?.name ?? ev.discord?.hostLogo ?? null;
+  const post = {
+    ...(await render(ctx, ev, { sdk: true, host: hostLogo })),
+    ...(files.length ? { files } : {}),
+  };
   if (msg) await msg.edit(post);
   else if (ev.status === 'upcoming') {
     const ch = await channel(ctx, 'eventCalendar');
     if (!ch) throw new Error('#event-calendar is not set in guild.json');
     msg = await ch.send(post);
+  }
+  if (msg) {
+    await setDiscord(ctx, ev._id, { logo: true, hostLogo });
+    if (upload) await mongoose.connection.db?.collection('event_logos').deleteOne({ eventId: id });
   }
   await setDiscord(ctx, ev._id, {
     scheduledEventId,

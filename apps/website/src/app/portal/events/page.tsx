@@ -4,7 +4,7 @@ import { PageTitle } from '@/components/dashboard';
 import { requireUser } from '@/lib/auth/session';
 import { canBookEvents, EVENT_TERMS, memberEvents } from '@/lib/event-booking';
 import { formatGBP } from '@/lib/finance/money';
-import { EVENT_TYPE_LABEL } from '@/lib/karting';
+import { EVENT_TYPE_LABEL, NO_LIMIT } from '@/lib/karting';
 import { paymentSettings } from '@/lib/membership/payment';
 import { Account } from '@/lib/models';
 import { EventFields } from '@/components/EventFields';
@@ -84,12 +84,12 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                     : 'Booked · pay now'
                 : e.waiting
                   ? 'On waiting list'
-                  : e.type === 'race'
-                    ? 'Staff entry'
-                    : full
-                      ? e.type === 'practice'
-                        ? 'Full · waiting list'
-                        : 'Full'
+                  : full
+                    ? e.type === 'practice'
+                      ? 'Full · waiting list'
+                      : 'Full'
+                    : e.capacity >= NO_LIMIT
+                      ? 'Places available'
                       : `${e.capacity - e.taken} places left`;
               return (
                 <Link
@@ -151,7 +151,13 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                   <dt className="text-slate-500">Fee</dt>
                   <dd className="font-bold">{sel.feePence ? formatGBP(sel.feePence) : 'Free'}</dd>
                   <dt className="text-slate-500">Places</dt>
-                  <dd>{sel.taken >= sel.capacity ? `Full (${sel.capacity})` : `${sel.capacity - sel.taken} of ${sel.capacity} left`}</dd>
+                  <dd>
+                    {sel.capacity >= NO_LIMIT
+                      ? 'No limit'
+                      : sel.taken >= sel.capacity
+                        ? `Full (${sel.capacity})`
+                        : `${sel.capacity - sel.taken} of ${sel.capacity} left`}
+                  </dd>
                 </dl>
                 {sel.accessNotes && (
                   <p className="mt-3 rounded-lg bg-mist p-3 text-sm">
@@ -169,6 +175,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                     <input type="hidden" name="id" value={sel.id} />
                     <EventFields
                       staff={false}
+                      type="practice"
                       v={{
                         name: sel.name,
                         circuit: sel.circuit,
@@ -361,7 +368,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
         <details className={`${card} mt-6`}>
           <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Create a practice session</summary>
           <form action={createMemberEventAction} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <EventFields staff={false} />
+            <EventFields staff={false} type="practice" />
             <p className="text-xs text-slate-500 sm:col-span-2">
               Your practice session is published straight away here and in #event-calendar on Discord. Everyone pays the circuit directly: SDK takes no money
               for member events.
