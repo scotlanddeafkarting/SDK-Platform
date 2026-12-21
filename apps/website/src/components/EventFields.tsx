@@ -84,7 +84,7 @@ export function EventFields({ type, v, staff, seasons = [] }: { type: EventType;
         ) : (
           <>
             <input type="hidden" name="payMethod" value={pays[0]} />
-            <span className={`${field} flex items-center bg-slate-50 text-slate-600`}>{ext ? 'Pay the host club yourself' : PAY_LABEL[pays[0]!]}</span>
+            <span className={`${field} flex items-center border-dashed font-semibold`}>{ext ? 'Pay the host club yourself' : PAY_LABEL[pays[0]!]}</span>
           </>
         )}
       </label>

@@ -644,7 +644,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     key={t}
                     href={`/staff/events?new=${t}#new-event`}
                     aria-current={pickType === t ? 'true' : undefined}
-                    className={`rounded-lg p-3 text-sm ring-1 ${pickType === t ? 'bg-blue-50 ring-2 ring-saltire' : 'ring-slate-200 hover:bg-slate-50'}`}
+                    className={`rounded-lg p-3 text-sm ring-1 ${pickType === t ? 'ring-2 ring-saltire' : 'ring-slate-200 hover:ring-saltire'}`}
                   >
                     <span className="block font-bold text-ink">{EVENT_TYPE_LABEL[t]}</span>
                     <span className="mt-1 block text-xs text-slate-500">{EVENT_TYPE_HINT[t]}</span>
