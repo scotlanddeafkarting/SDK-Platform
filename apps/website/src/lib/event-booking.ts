@@ -32,7 +32,7 @@ export function payCodeFor(e: Pick<KartEventDoc, 'type' | 'startsAt'>): string {
   const d = new Date(e.startsAt);
   const dd = String(d.getUTCDate()).padStart(2, '0');
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  return `${{ race: 'R', practice: 'P', social: 'S', other: 'E' }[e.type]}${dd}${mm}`;
+  return `${{ race: 'R', practice: 'P', social: 'S', external: 'X', other: 'E' }[e.type]}${dd}${mm}`;
 }
 
 /** Bank reference for this person and event, max 18 characters, e.g. "A FITZP P0702". */
@@ -91,6 +91,7 @@ export async function memberEvents(u: CurrentUser) {
       payMethod: e.payMethod ?? 'sdk_bank',
       payInfo: e.payInfo ?? '',
       createdBy: e.createdBy?.name ?? null,
+      external: e.external ?? null,
       createdByMe: !!e.createdBy && !e.createdBy.staff && e.createdBy.accountId === u.accountId,
       reference: eventReference(name, e),
       mine: mine ? { state: mine.state ?? 'booked', paid: mine.paid, claimedAt: mine.claimedAt ?? null, movedFrom: mine.movedFrom ?? null } : null,

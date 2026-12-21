@@ -46,6 +46,7 @@ const TYPE_LABEL: Record<string, string> = {
   race: 'Championship race',
   practice: 'Practice',
   social: 'Social / rental',
+  external: 'External event',
   other: 'Event',
 };
 
@@ -72,11 +73,12 @@ interface DiscordInfo {
   locked?: boolean;
   siteUrl?: string | null;
   fromDiscord?: boolean;
+  deadlineReminders?: number[];
 }
 export interface KartEvent {
   _id: mongoose.Types.ObjectId;
   name: string;
-  type: 'race' | 'practice' | 'social' | 'other';
+  type: 'race' | 'practice' | 'social' | 'external' | 'other';
   circuit: string;
   startsAt: Date;
   status: 'awaiting_approval' | 'draft' | 'upcoming' | 'postponed' | 'cancelled' | 'finished';
@@ -91,6 +93,14 @@ export interface KartEvent {
   payMethod?: 'sdk_bank' | 'circuit';
   payInfo?: string | null;
   payCode?: string | null;
+  external?: {
+    hostClub: string;
+    country: string;
+    endsAt: Date | null;
+    entryDeadline: Date | null;
+    feeText: string | null;
+    docLinks: string | null;
+  } | null;
   createdBy?: { accountId: string; name: string; staff: boolean } | null;
 }
 interface Account {
@@ -239,8 +249,49 @@ async function render(ctx: BotContext, ev: KartEvent) {
       lines.join('\n').slice(0, 3000) || 'Written briefing and event instructions will follow.',
     )
     .addFields(
-      { name: 'When', value: `${ts(ev.startsAt)} · ${ts(ev.startsAt, 'R')}` },
-      { name: 'Where', value: ev.circuit.slice(0, 1024), inline: true },
+      {
+        name: 'When',
+        value: `${ts(ev.startsAt)}${ev.external?.endsAt ? ` to ${ts(ev.external.endsAt)}` : ''} · ${ts(ev.startsAt, 'R')}`,
+      },
+      {
+        name: 'Where',
+        value: `${ev.circuit}${ev.external ? `, ${ev.external.country}` : ''}`.slice(0, 1024),
+        inline: true,
+      },
+    );
+  const ext = ev.external;
+  if (ext) {
+    e.setDescription(
+      [
+        'Hosted by another club. SDK shares it so members can see who is going and travel together.',
+        lines.join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 3000),
+    );
+    e.addFields(
+      { name: 'Host', value: ext.hostClub.slice(0, 1024), inline: true },
+      ...(ext.entryDeadline
+        ? [
+            {
+              name: 'Entry deadline',
+              value: `${ts(ext.entryDeadline, 'D')} · ${ts(ext.entryDeadline, 'R')}`,
+              inline: true,
+            },
+          ]
+        : []),
+      ...(ext.feeText
+        ? [{ name: 'Entry fee', value: `${ext.feeText} (paid to the host club)`, inline: true }]
+        : []),
+      {
+        name: 'How to enter',
+        value:
+          'Enter and pay the host club directly. Press **Pay / My booking** for the entry link. SDK takes no money.',
+      },
+    );
+  } else
+    e.addFields(
       {
         name: 'Fee',
         value: `${gbp(ev.feePence)}${circuitPay && ev.feePence ? ' (paid to the circuit)' : ''}`,
@@ -253,7 +304,7 @@ async function render(ctx: BotContext, ev: KartEvent) {
       },
     );
   if (ev.accessNotes) e.addFields({ name: 'Communication', value: ev.accessNotes.slice(0, 1024) });
-  if (ev.feePence)
+  if (ev.feePence && !ext)
     e.addFields({
       name: 'How to pay',
       value: circuitPay
@@ -305,7 +356,7 @@ async function render(ctx: BotContext, ev: KartEvent) {
               ? ev.type === 'practice'
                 ? 'Join waiting list'
                 : 'Full'
-              : 'Register',
+              : 'Register (SDK members)',
         )
         .setStyle(ButtonStyle.Success)
         .setDisabled(!!st || (full && ev.type !== 'practice')),
@@ -344,7 +395,10 @@ async function upsertScheduled(guild: Guild, ev: KartEvent): Promise<string | nu
       .join('\n')
       .slice(0, 1000),
     scheduledStartTime: start,
-    scheduledEndTime: new Date(start.getTime() + EVENT_HOURS * 3600_000),
+    scheduledEndTime:
+      ev.external?.endsAt && new Date(ev.external.endsAt) > start
+        ? new Date(ev.external.endsAt)
+        : new Date(start.getTime() + EVENT_HOURS * 3600_000),
     privacyLevel: GuildScheduledEventPrivacyLevel.GuildOnly,
     entityType: GuildScheduledEventEntityType.External,
     entityMetadata: { location: ev.circuit.slice(0, 100) },
@@ -368,10 +422,16 @@ async function fetchMessage(
 }
 
 /** Who is pinged when an event is first announced. */
-function pingRole(ctx: BotContext, ev: KartEvent): string {
-  return ev.type === 'practice'
-    ? ctx.guild.roles.selfAssign.practiceSessions || ctx.guild.roles.sdkMember
-    : ctx.guild.roles.sdkMember;
+/** Roles pinged when an event is announced. External events also go to Guests (non-members hear about it too). */
+function pingRoles(ctx: BotContext, ev: KartEvent): string[] {
+  const r = ctx.guild.roles;
+  const list =
+    ev.type === 'practice'
+      ? [r.selfAssign.practiceSessions || r.sdkMember]
+      : ev.type === 'external'
+        ? [r.sdkMember, r.guest]
+        : [r.sdkMember];
+  return [...new Set(list.filter(Boolean))];
 }
 
 /** Bring Discord in line with the website's event record. */
@@ -418,10 +478,11 @@ export async function syncEvent(ctx: BotContext, id: string, siteUrl?: string): 
   if (ev.status === 'upcoming' && msg && !ev.discord?.announceMessageId) {
     const ann = await channel(ctx, 'announcement');
     if (ann) {
-      const role = pingRole(ctx, ev);
+      const roles = pingRoles(ctx, ev);
+      const ext = ev.external;
       const sent = await ann.send({
-        content: `${role ? `<@&${role}> ` : ''}**New event: ${ev.name}** · ${ts(ev.startsAt, 'D')} · ${ev.circuit}\n**Register here: ${msg.url}**`,
-        allowedMentions: { roles: role ? [role] : [] },
+        content: `${roles.map((x) => `<@&${x}>`).join(' ')}${roles.length ? ' ' : ''}**New event: ${ev.name}** · ${ts(ev.startsAt, 'D')} · ${ev.circuit}${ext ? `, ${ext.country}\nHosted by ${ext.hostClub}. Everyone can read the details. SDK members can register to show they are going and share travel.` : ''}\n**Details: ${msg.url}**`,
+        allowedMentions: { roles },
       });
       await setDiscord(ctx, ev._id, { announceMessageId: sent.id });
     }
@@ -469,7 +530,12 @@ export async function register(
       text: `Please sign in to the SDK website once (with Discord), then try again.${url ? `\n${url}/signin` : ''}`,
     };
   if (account.membershipStatus !== 'active' && !staff)
-    return { ok: false, text: 'Event sign-up is for active SDK members and staff.' };
+    return {
+      ok: false,
+      text: ev.external
+        ? `Registering is for SDK members. You can still enter with the host club yourself${ev.payInfo?.startsWith('https://') ? `: ${ev.payInfo}` : ''}.\nSDK membership is not open yet: it opens once the SDK constitution is approved.`
+        : 'Event sign-up is for active SDK members and staff.',
+    };
   const k = keyOf(account.sdkAccountId);
   if (ev.registrations.some((r) => r.driverId === k || r.accountId === account.sdkAccountId))
     return { ok: false, text: 'You are already signed up.' };
@@ -618,6 +684,34 @@ export async function myBooking(
       text: `${head}\nYour place is held. The Safeguarding Officer will check with your parent or guardian, then confirm.`,
       components: [actions(id, { cancel: true, link })],
     };
+  if (ev.external) {
+    const x = ev.external;
+    const row = new ActionRowBuilder<ButtonBuilder>();
+    if (ev.payInfo?.startsWith('https://'))
+      row.addComponents(
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setLabel('Host entry page')
+          .setURL(ev.payInfo),
+      );
+    if (x.docLinks?.startsWith('https://'))
+      row.addComponents(
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setLabel('Regulations / documents')
+          .setURL(x.docLinks),
+      );
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(customId(PREFIX, 'cancel', id))
+        .setLabel('Cancel my place')
+        .setStyle(ButtonStyle.Danger),
+    );
+    return {
+      text: `${head}\nYou are on SDK's Going list.\n**You still need to enter with the host club (${x.hostClub})**${x.entryDeadline ? ` by ${ts(x.entryDeadline, 'D')}` : ''}.${x.feeText ? `\nEntry fee ${x.feeText}, paid to the host club.` : ''} SDK takes no money.\nTravel and hotel: talk with the others going.`,
+      components: [row],
+    };
+  }
   if (!ev.feePence)
     return {
       text: `${head}\nYou are registered. This event is free.`,
@@ -810,8 +904,56 @@ export async function deleteScheduled(
 }
 
 /* ── Reminders + lock ── */
+const DEADLINE_DAYS = [7, 1];
+
+/** External events: remind people going to enter with the host club, 7 days and 1 day before entries close. */
+async function deadlineTick(ctx: BotContext, now: number): Promise<void> {
+  const list = await eventsCol(ctx)
+    .find({
+      status: 'upcoming',
+      type: 'external',
+      'discord.messageId': { $ne: null },
+      'external.entryDeadline': { $gt: new Date(now), $lt: new Date(now + 8 * 86400_000) },
+    })
+    .toArray();
+  for (const ev of list) {
+    const deadline = ev.external?.entryDeadline ? new Date(ev.external.entryDeadline).getTime() : 0;
+    const sent = ev.discord?.deadlineReminders ?? [];
+    const due = DEADLINE_DAYS.filter((d) => now >= deadline - d * 86400_000 && !sent.includes(d));
+    if (!due.length) continue;
+    const d = Math.min(...due);
+    await eventsCol(ctx).updateOne(
+      { _id: ev._id },
+      {
+        $addToSet: { 'discord.deadlineReminders': { $each: DEADLINE_DAYS.filter((x) => x >= d) } },
+      },
+    );
+    const { discordOf } = await people(ctx, ev);
+    const going = [
+      ...new Set(
+        ev.registrations.map((r) => discordOf(r.driverId, r)).filter((x): x is string => !!x),
+      ),
+    ];
+    const ch = ev.discord?.channelId
+      ? await ctx.client.channels.fetch(ev.discord.channelId).catch(() => null)
+      : null;
+    if (ch?.isSendable() && going.length)
+      await ch.send({
+        content:
+          `**Reminder:** entries for **${ev.name}** close ${ts(new Date(deadline), 'R')} (${ts(new Date(deadline), 'D')}). If you are going, enter with the host club now.\n${going.map((g) => `<@${g}>`).join(' ')}`.slice(
+            0,
+            2000,
+          ),
+        allowedMentions: { users: going.slice(0, 100) },
+      });
+  }
+}
+
 async function tick(ctx: BotContext): Promise<void> {
   const now = Date.now();
+  await deadlineTick(ctx, now).catch((e: unknown) =>
+    ctx.logger.warn({ err: e instanceof Error ? e.message : e }, 'Entry deadline reminders failed'),
+  );
   const list = await eventsCol(ctx)
     .find({
       status: 'upcoming',

@@ -15,6 +15,12 @@ export interface EventValues {
   payInfo: string;
   accessNotes: string;
   details: string;
+  hostClub: string;
+  country: string;
+  endsAt: string;
+  entryDeadline: string; // "2027-04-30"
+  feeText: string;
+  docLinks: string;
 }
 const field = 'mt-1 block h-10 w-full rounded-md border px-2 text-sm';
 
@@ -48,8 +54,8 @@ export function EventFields({ v, staff }: { v?: Partial<EventValues>; staff: boo
         <input type="datetime-local" name="startsAt" required defaultValue={v?.startsAt} className={field} />
       </label>
       <label className="text-sm font-semibold">
-        Places
-        <input type="number" name="capacity" required min={1} max={500} defaultValue={v?.capacity} className={field} />
+        {staff ? 'Places (empty = no limit, external events only)' : 'Places'}
+        <input type="number" name="capacity" required={!staff} min={1} max={500} defaultValue={v?.capacity} className={field} />
       </label>
       <label className="text-sm font-semibold">
         {staff ? 'Entry fee £ (optional)' : 'Fee £ (paid to the circuit, optional)'}
@@ -70,6 +76,39 @@ export function EventFields({ v, staff }: { v?: Partial<EventValues>; staff: boo
         Circuit booking link or payment instructions (if paying the circuit)
         <input name="payInfo" maxLength={500} defaultValue={v?.payInfo} placeholder="https://… or Pay at reception on the day" className={field} />
       </label>
+      {staff && (
+        <fieldset className="grid gap-3 rounded-lg p-3 ring-1 ring-slate-200 sm:col-span-2 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-bold text-saltire">External event only (another club hosts)</legend>
+          <p className="text-xs text-slate-500 sm:col-span-2">
+            Members enter and pay the host club directly. SDK takes no money. Register only shows who is going, so people can share travel. Put the host&apos;s
+            entry page in the &quot;booking link&quot; box above.
+          </p>
+          <label className="text-sm font-semibold">
+            Host club
+            <input name="hostClub" maxLength={120} defaultValue={v?.hostClub} className={field} />
+          </label>
+          <label className="text-sm font-semibold">
+            Country
+            <input name="country" maxLength={60} defaultValue={v?.country} className={field} />
+          </label>
+          <label className="text-sm font-semibold">
+            Ends (UK time, optional)
+            <input type="datetime-local" name="endsAt" defaultValue={v?.endsAt} className={field} />
+          </label>
+          <label className="text-sm font-semibold">
+            Entry deadline
+            <input type="date" name="entryDeadline" defaultValue={v?.entryDeadline} className={field} />
+          </label>
+          <label className="text-sm font-semibold">
+            Entry fee (paid to the host, any currency)
+            <input name="feeText" maxLength={40} defaultValue={v?.feeText} placeholder="e.g. €120" className={field} />
+          </label>
+          <label className="text-sm font-semibold">
+            Regulations / documents (links, optional)
+            <input name="docLinks" maxLength={500} defaultValue={v?.docLinks} placeholder="https://…" className={field} />
+          </label>
+        </fieldset>
+      )}
       <label className="text-sm font-semibold sm:col-span-2">
         Communication at this event (optional)
         <input

@@ -6,7 +6,7 @@ import { connectDb } from './db';
 import { queueEventSync } from './event-sync';
 import { payCodeFor } from './event-booking';
 import { parsePence } from './finance/money';
-import { EVENT_TYPES, KartEvent, PAY_METHODS } from './karting';
+import { EVENT_TYPES, KartEvent, PAY_METHODS, type EventType, type ExternalInfo } from './karting';
 import { Account } from './models';
 import { accountsWithPermission, pushTo } from './push';
 
@@ -54,7 +54,8 @@ export const eventInput = z.object({
     .min(10)
     .transform(fromUkLocal)
     .refine((v) => !Number.isNaN(v.getTime()), 'Invalid date'),
-  capacity: z.coerce.number().int().min(1).max(500),
+  // Empty = no limit (external events only).
+  capacity: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(1).max(500).optional()),
   fee: z.string().trim().optional(),
   payMethod: z.enum(PAY_METHODS).default('circuit'),
   payInfo: z
@@ -75,7 +76,41 @@ export const eventInput = z.object({
     .max(500)
     .optional()
     .transform((v) => v || null),
+  // External events only
+  hostClub: z.string().trim().max(120).optional(),
+  country: z.string().trim().max(60).optional(),
+  endsAt: z.string().optional(),
+  entryDeadline: z.string().optional(),
+  feeText: z.string().trim().max(40).optional(),
+  docLinks: z.string().trim().max(500).optional(),
 });
+type EventInput = z.infer<typeof eventInput>;
+
+/**
+ * External event (another club hosts): staff only. Members enter and pay the host club directly,
+ * so SDK takes no money (payMethod "circuit", no SDK fee). Register only shows who is going.
+ */
+function shapeFor(d: EventInput, type: EventType, staff: boolean, feePence: number | null) {
+  if (type !== 'external') {
+    if (!d.capacity) throw new Error('Enter the number of places.');
+    return { capacity: d.capacity, feePence, external: null, payMethod: staff ? d.payMethod : ('circuit' as const) };
+  }
+  if (!staff) throw new Error('Only SDK staff can create external events.');
+  if (!d.hostClub || !d.country) throw new Error('Add the host club and the country.');
+  if (!d.payInfo || !/^https:\/\//i.test(d.payInfo)) throw new Error("Add the host club's entry page as a link starting with https://");
+  if (d.docLinks && !/^https:\/\//i.test(d.docLinks)) throw new Error('Document link must start with https://');
+  const date = (v?: string) => (v ? fromUkLocal(v.length === 10 ? `${v}T23:59` : v) : null);
+  const external: ExternalInfo = {
+    hostClub: d.hostClub,
+    country: d.country,
+    endsAt: date(d.endsAt),
+    entryDeadline: date(d.entryDeadline),
+    feeText: d.feeText || null,
+    docLinks: d.docLinks || null,
+  };
+  if ([external.endsAt, external.entryDeadline].some((x) => x && Number.isNaN(x.getTime()))) throw new Error('Check the end date and entry deadline.');
+  return { capacity: d.capacity ?? 500, feePence: null, external, payMethod: 'circuit' as const };
+}
 
 export const canCreateAsStaff = (u: CurrentUser) => can(u, 'events.create');
 
@@ -94,16 +129,22 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
   const feePence = d.fee ? parsePence(d.fee) : null;
   if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
   // SDK bank transfer only for staff events (the Treasurer then pays the circuit).
-  const payMethod = staff ? d.payMethod : 'circuit';
   const type = staff ? d.type : 'practice';
-  if (payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo) throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
+  const shaped = shapeFor(d, type, staff, feePence);
+  const payMethod = shaped.payMethod;
+  if (type !== 'external' && payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo)
+    throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
   await connectDb();
-  const { fee: _f, ...rest } = { ...d, type };
   const ev = await KartEvent.create({
-    ...rest,
-    payMethod,
-    feePence,
-    payCode: payCodeFor(rest),
+    name: d.name,
+    type,
+    circuit: d.circuit,
+    startsAt: d.startsAt,
+    payInfo: d.payInfo,
+    details: d.details,
+    accessNotes: d.accessNotes,
+    ...shaped,
+    payCode: payCodeFor({ type, startsAt: d.startsAt }),
     status: staff ? 'draft' : 'upcoming',
     createdBy: { accountId: u.accountId, name: u.displayName || u.username, staff },
   });
@@ -142,12 +183,15 @@ export async function updateEventRecord(u: CurrentUser, id: string, raw: Record<
   if (!staff && !owner) throw new Error('You cannot edit this event.');
   if (['cancelled', 'finished'].includes(ev.status)) throw new Error('Cancelled or finished events cannot be edited.');
   const d = eventInput.parse(raw);
-  if (d.capacity < ev.registrations.length) throw new Error(`${ev.registrations.length} people are booked: places cannot be fewer than that.`);
-  const feePence = d.fee ? parsePence(d.fee) : null;
-  if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
-  const payMethod = staff && ev.createdBy?.staff !== false ? d.payMethod : 'circuit';
   const type = staff ? d.type : 'practice';
-  if (payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo) throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
+  const feeIn = d.fee ? parsePence(d.fee) : null;
+  const shaped = shapeFor(d, type, staff && ev.createdBy?.staff !== false, feeIn);
+  if (shaped.capacity < ev.registrations.length) throw new Error(`${ev.registrations.length} people are booked: places cannot be fewer than that.`);
+  if (d.fee && type !== 'external' && feeIn === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
+  const feePence = shaped.feePence;
+  const payMethod = shaped.payMethod;
+  if (type !== 'external' && payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo)
+    throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
   if (ev.registrations.some((r) => r.paid || r.claimedAt) && (payMethod !== (ev.payMethod ?? 'sdk_bank') || feePence !== (ev.feePence ?? null)))
     throw new Error('Someone has already paid: the fee and payment method cannot be changed now.');
   const before = {
@@ -164,9 +208,10 @@ export async function updateEventRecord(u: CurrentUser, id: string, raw: Record<
     type,
     circuit: d.circuit,
     startsAt: d.startsAt,
-    capacity: d.capacity,
+    capacity: shaped.capacity,
     feePence,
     payMethod,
+    external: shaped.external,
     payInfo: d.payInfo,
     details: d.details,
     accessNotes: d.accessNotes,
@@ -180,7 +225,7 @@ export async function updateEventRecord(u: CurrentUser, id: string, raw: Record<
     action: 'event.edited',
     targetId: id,
     before,
-    after: { name: d.name, type, circuit: d.circuit, startsAt: d.startsAt, capacity: d.capacity, feePence, payMethod },
+    after: { name: d.name, type, circuit: d.circuit, startsAt: d.startsAt, capacity: shaped.capacity, feePence, payMethod },
   });
   await queueEventSync(id);
 }

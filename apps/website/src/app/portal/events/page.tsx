@@ -135,7 +135,13 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                   <dt className="text-slate-500">Who can book</dt>
                   <dd>Active members and staff (juniors: Safeguarding checks with your parent / guardian)</dd>
                   <dt className="text-slate-500">How to pay</dt>
-                  <dd>{sel.payMethod === 'circuit' ? `Pay the circuit yourself${sel.payInfo ? `: ${sel.payInfo}` : ''}` : 'Bank transfer to SDK'}</dd>
+                  <dd>
+                    {sel.external
+                      ? `Enter and pay the host club (${sel.external.hostClub})${sel.external.feeText ? `: ${sel.external.feeText}` : ''}`
+                      : sel.payMethod === 'circuit'
+                        ? `Pay the circuit yourself${sel.payInfo ? `: ${sel.payInfo}` : ''}`
+                        : 'Bank transfer to SDK'}
+                  </dd>
                   {sel.createdBy && (
                     <>
                       <dt className="text-slate-500">Created by</dt>
@@ -192,7 +198,52 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                 </section>
               )}
 
-              {sel.mine && sel.mine.state !== 'pending_so' && sel.payMethod === 'circuit' && (
+              {sel.external && (
+                <section className={card}>
+                  <h2 className={h2}>Hosted by another club</h2>
+                  <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-2 text-sm">
+                    <dt className="text-slate-500">Host club</dt>
+                    <dd>
+                      {sel.external.hostClub}, {sel.external.country}
+                    </dd>
+                    {sel.external.endsAt && (
+                      <>
+                        <dt className="text-slate-500">Ends</dt>
+                        <dd>{new Date(sel.external.endsAt).toLocaleString('en-GB', { ...tz, dateStyle: 'full', timeStyle: 'short' })}</dd>
+                      </>
+                    )}
+                    {sel.external.entryDeadline && (
+                      <>
+                        <dt className="text-slate-500">Entries close</dt>
+                        <dd className="font-bold">{new Date(sel.external.entryDeadline).toLocaleDateString('en-GB', { ...tz, dateStyle: 'full' })}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <p className="mt-3 text-sm">
+                    Register here so other SDK members can see you are going and share travel. <strong>You still enter and pay the host club yourself.</strong>{' '}
+                    SDK takes no money.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {sel.payInfo && (
+                      <a href={sel.payInfo} target="_blank" rel="noopener noreferrer" className={btn}>
+                        Host entry page
+                      </a>
+                    )}
+                    {sel.external.docLinks && (
+                      <a
+                        href={sel.external.docLinks}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-11 items-center rounded-md px-5 text-sm font-semibold ring-1 ring-slate-300"
+                      >
+                        Regulations / documents
+                      </a>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {!sel.external && sel.mine && sel.mine.state !== 'pending_so' && sel.payMethod === 'circuit' && (
                 <section className={`${card} ring-2 ring-[#58b7ff]`}>
                   <h2 className={h2}>You are booked: pay the circuit</h2>
                   <p className="text-sm">
@@ -274,7 +325,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                       <span>I understand: {EVENT_TERMS}</span>
                     </label>
                     <button type="submit" className={btn}>
-                      {`Book place${sel.feePence ? ` · ${formatGBP(sel.feePence)}` : ''}`}
+                      {sel.external ? "Register: I'm going" : `Book place${sel.feePence ? ` · ${formatGBP(sel.feePence)}` : ''}`}
                     </button>
                   </form>
                 </section>
@@ -336,11 +387,13 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                     ? 'Waiting list'
                     : e.mine?.state === 'pending_so'
                       ? 'Waiting for Safeguarding'
-                      : e.payMethod === 'circuit'
-                        ? 'Booked · pay the circuit'
-                        : e.mine?.paid
-                          ? 'Paid'
-                          : 'Not paid yet'}
+                      : e.external
+                        ? 'Going · enter with host'
+                        : e.payMethod === 'circuit'
+                          ? 'Booked · pay the circuit'
+                          : e.mine?.paid
+                            ? 'Paid'
+                            : 'Not paid yet'}
                 </span>
               </li>
             ))}

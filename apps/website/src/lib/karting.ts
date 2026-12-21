@@ -63,9 +63,25 @@ export function eligibility(
 }
 
 /* ── Events ── */
-export const EVENT_TYPES = ['race', 'practice', 'social', 'other'] as const;
+export const EVENT_TYPES = ['race', 'practice', 'social', 'external', 'other'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
-export const EVENT_TYPE_LABEL: Record<EventType, string> = { race: 'Championship race', practice: 'Practice', social: 'Social / rental', other: 'Other' };
+export const EVENT_TYPE_LABEL: Record<EventType, string> = {
+  race: 'Championship race',
+  practice: 'Practice',
+  social: 'Social / rental',
+  external: 'External event (another club hosts)',
+  other: 'Other',
+};
+
+/** External event: another club hosts it (e.g. an open championship abroad). SDK only shares it: members enter and pay the host. */
+export interface ExternalInfo {
+  hostClub: string;
+  country: string;
+  endsAt: Date | null;
+  entryDeadline: Date | null;
+  feeText: string | null; // any currency, e.g. "€120"
+  docLinks: string | null;
+}
 /** awaiting_approval: created by a member; staff (Fixture & Event Officer) check it before it is published. */
 export const EVENT_STATUSES = ['awaiting_approval', 'draft', 'upcoming', 'postponed', 'cancelled', 'finished'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
@@ -125,6 +141,7 @@ export interface KartEventDoc {
   payMethod?: PayMethod;
   /** circuit: booking link or instructions, e.g. "Pay at reception on the day". */
   payInfo?: string | null;
+  external?: ExternalInfo | null;
   createdBy?: { accountId: string; name: string; staff: boolean } | null;
   /** Written by SDK Guardian: Discord Event, sign-up post, announcement, reminders sent. */
   discord?: Record<string, unknown> | null;
@@ -170,6 +187,7 @@ const eventSchema = new Schema<KartEventDoc>(
     discord: { type: Schema.Types.Mixed, default: null },
     payMethod: { type: String, enum: PAY_METHODS, default: 'sdk_bank' },
     payInfo: { type: String, maxlength: 500, default: null },
+    external: { type: Schema.Types.Mixed, default: null },
     createdBy: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true, collection: 'kart_events' },

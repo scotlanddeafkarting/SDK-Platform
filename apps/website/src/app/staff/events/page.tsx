@@ -212,7 +212,18 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </div>
                     {sel.details && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">{sel.details}</p>}
                     <p className="mt-2 text-sm text-slate-600">
-                      Payment: <strong className="text-ink">{PAY_METHOD_LABEL[sel.payMethod ?? 'sdk_bank']}</strong>
+                      {sel.external && (
+                        <span className="mb-1 block">
+                          Host: <strong className="text-ink">{sel.external.hostClub}</strong> · {sel.external.country}
+                          {sel.external.entryDeadline &&
+                            ` · Entries close ${new Date(sel.external.entryDeadline).toLocaleDateString('en-GB', { ...tz, day: 'numeric', month: 'long', year: 'numeric' })}`}
+                          {sel.external.feeText ? ` · Entry fee ${sel.external.feeText} (paid to the host)` : ''}
+                        </span>
+                      )}
+                      Payment:{' '}
+                      <strong className="text-ink">
+                        {sel.external ? 'Members enter and pay the host club' : PAY_METHOD_LABEL[sel.payMethod ?? 'sdk_bank']}
+                      </strong>
                       {sel.payInfo ? ` · ${sel.payInfo}` : ''}
                       {sel.createdBy ? ` · Created by ${sel.createdBy.name}${sel.createdBy.staff ? ' (staff)' : ' (member)'}` : ''}
                     </p>
@@ -273,6 +284,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                               payInfo: sel.payInfo ?? '',
                               accessNotes: sel.accessNotes ?? '',
                               details: sel.details ?? '',
+                              hostClub: sel.external?.hostClub ?? '',
+                              country: sel.external?.country ?? '',
+                              endsAt: sel.external?.endsAt ? toUkLocal(new Date(sel.external.endsAt)) : '',
+                              entryDeadline: sel.external?.entryDeadline ? toUkLocal(new Date(sel.external.entryDeadline)).slice(0, 10) : '',
+                              feeText: sel.external?.feeText ?? '',
+                              docLinks: sel.external?.docLinks ?? '',
                             }}
                           />
                           <p className="text-xs text-slate-500 sm:col-span-2">
