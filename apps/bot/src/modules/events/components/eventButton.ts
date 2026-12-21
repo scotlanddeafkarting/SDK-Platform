@@ -36,8 +36,8 @@ export default defineComponent({
     }
     await interaction.editReply(result.text);
     if (result.ok)
-      await syncEvent(ctx, id).catch((e: unknown) =>
-        ctx.logger.warn({ err: e instanceof Error ? e.message : e }, 'Event post refresh failed'),
-      );
+      await syncEvent(ctx, id).catch((e: unknown) => {
+        ctx.logger.warn({ err: e instanceof Error ? e.message : e }, 'Event post refresh failed');
+      });
   },
 });

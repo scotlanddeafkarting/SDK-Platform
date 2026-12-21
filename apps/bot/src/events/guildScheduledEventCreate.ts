@@ -8,11 +8,11 @@ export default defineEvent({
   name: Events.GuildScheduledEventCreate,
   async execute(ctx, se) {
     if (!isFeatureEnabled('events')) return;
-    await importScheduled(ctx, se).catch((e: unknown) =>
+    await importScheduled(ctx, se).catch((e: unknown) => {
       ctx.logger.warn(
         { err: e instanceof Error ? e.message : e, id: se.id },
         'Discord Event not copied',
-      ),
-    );
+      );
+    });
   },
 });

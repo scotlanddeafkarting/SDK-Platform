@@ -41,6 +41,7 @@ describe('command loader', () => {
       'report.panel',
       'report.status',
       'report.ticket',
+      'sdkev',
       'welcome.agree',
       'welcome.nameForm',
       'welcome.role',

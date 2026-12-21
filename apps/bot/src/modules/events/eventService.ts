@@ -1081,9 +1081,9 @@ async function deadlineTick(ctx: BotContext, now: number): Promise<void> {
 
 async function tick(ctx: BotContext): Promise<void> {
   const now = Date.now();
-  await deadlineTick(ctx, now).catch((e: unknown) =>
-    ctx.logger.warn({ err: e instanceof Error ? e.message : e }, 'Entry deadline reminders failed'),
-  );
+  await deadlineTick(ctx, now).catch((e: unknown) => {
+    ctx.logger.warn({ err: e instanceof Error ? e.message : e }, 'Entry deadline reminders failed');
+  });
   const list = await eventsCol(ctx)
     .find({
       status: 'upcoming',
