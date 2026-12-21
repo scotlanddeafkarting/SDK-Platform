@@ -78,7 +78,6 @@ export const EVENT_STATUS_LABEL: Record<EventStatus, string> = {
 
 /**
  * A place at an event. driverId is a Driver id (staff entry) or "acc:<sdkAccountId>" (member booked it).
- * state: 'booked' counts as a place; 'pending_so' = junior waiting for the Safeguarding Officer (holds a place).
  */
 export interface Registration {
   driverId: string;
@@ -89,11 +88,12 @@ export interface Registration {
   accountId?: string | null;
   name?: string | null;
   category?: DriverCategory | null;
-  state?: 'booked' | 'pending_so';
-  guardian?: { name: string; signedAt: Date; signatureId: string } | null;
-  soApproved?: { by: string; at: Date } | null;
   claimedAt?: Date | null;
   movedFrom?: string | null;
+  /** 'pending_so' = junior, held until the Safeguarding Officer has checked with the parent / guardian. */
+  state?: 'booked' | 'pending_so';
+  soApproved?: { by: string; at: Date } | null;
+  discordId?: string | null;
 }
 export interface KartEventDoc {
   _id: Types.ObjectId;
@@ -113,6 +113,8 @@ export interface KartEventDoc {
   cancelled?: { reason: string; movedTo: string | null; at: Date; by: string } | null;
   circuitPayment?: { amountPence: number; txId: string; at: Date; by: string } | null;
   unpaidAlertAt?: Date | null;
+  /** Written by SDK Guardian: Discord Event, sign-up post, announcement, reminders sent. */
+  discord?: Record<string, unknown> | null;
   createdAt: Date;
 }
 const eventSchema = new Schema<KartEventDoc>(
@@ -137,11 +139,11 @@ const eventSchema = new Schema<KartEventDoc>(
           accountId: { type: String, default: null },
           name: { type: String, maxlength: 120, default: null },
           category: { type: String, enum: [...DRIVER_CATEGORIES, null], default: null },
-          state: { type: String, enum: ['booked', 'pending_so'], default: 'booked' },
-          guardian: { type: Schema.Types.Mixed, default: null },
-          soApproved: { type: Schema.Types.Mixed, default: null },
           claimedAt: { type: Date, default: null },
           movedFrom: { type: String, default: null },
+          state: { type: String, enum: ['booked', 'pending_so'], default: 'booked' },
+          soApproved: { type: Schema.Types.Mixed, default: null },
+          discordId: { type: String, default: null },
         },
       ],
       default: [],
@@ -152,6 +154,7 @@ const eventSchema = new Schema<KartEventDoc>(
     cancelled: { type: Schema.Types.Mixed, default: null },
     circuitPayment: { type: Schema.Types.Mixed, default: null },
     unpaidAlertAt: { type: Date, default: null },
+    discord: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true, collection: 'kart_events' },
 );

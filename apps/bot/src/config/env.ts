@@ -23,6 +23,11 @@ export const envSchema = z.object({
   GUILD_CONFIG_PATH: z.string().min(1).default('config/guild.json'),
   /** SDK website address, for "View transcript" buttons (https only). Optional. */
   WEBSITE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+  /** The SDK website's database (same cluster). Events are read and booked there. */
+  WEBSITE_DB_NAME: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().min(1).default('sdk-website-dev'),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

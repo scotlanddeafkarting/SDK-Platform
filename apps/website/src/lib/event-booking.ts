@@ -1,20 +1,22 @@
 import 'server-only';
-import mongoose, { Schema, type Model } from 'mongoose';
+import mongoose from 'mongoose';
 import { after } from 'next/server';
 import { audit } from './audit';
 import { can, type CurrentUser } from './auth/session';
 import { connectDb } from './db';
 import { Driver, KartEvent, type DriverCategory, type KartEventDoc, type Registration } from './karting';
 import { lastMembership } from './membership/service';
+import { queueEventSync } from './event-sync';
 import { Account } from './models';
 import { accountsWithPermission, pushTo } from './push';
 
 /**
- * Member side of Events (practice and social bookings), junior approval, cancelling with moved places,
+ * Member side of Events (practice and social bookings), cancelling with moved places,
  * and the "still unpaid 2 days before" staff alert.
  *  - Practice + social: active members and staff book themselves. Races: entered by the Fixture & Event Officer / staff.
  *  - Waiting list: practice sessions only.
- *  - Juniors: parent / guardian signs on screen, then the Safeguarding Officer approves.
+ *  - Juniors can book; the place waits for the Safeguarding Officer, who checks with the parent / guardian.
+ *  - Every change is sent to SDK Guardian (event.sync), which updates Discord.
  *  - Members pay SDK (bank transfer, "I have paid"; staff mark Paid). The Treasurer pays the circuit.
  *  - Fees are non-refundable and non-transferable to another person. If SDK cancels, places move to another event.
  */
@@ -23,21 +25,7 @@ export const EVENT_TERMS =
 
 const key = (accountId: string) => `acc:${accountId}`;
 const who = (u: CurrentUser) => u.displayName || u.username;
-const places = (e: Pick<KartEventDoc, 'registrations'>) => e.registrations.length; // pending_so holds a place too
-
-/* ── Guardian signatures (kept out of the event document) ── */
-interface EventSignatureDoc {
-  eventId: string;
-  regKey: string;
-  data: Buffer;
-  createdAt: Date;
-}
-const sigSchema = new Schema<EventSignatureDoc>(
-  { eventId: { type: String, required: true, index: true }, regKey: { type: String, required: true }, data: { type: Buffer, required: true, select: false } },
-  { timestamps: true, collection: 'event_signatures' },
-);
-export const EventSignature: Model<EventSignatureDoc> =
-  (mongoose.models.EventSignature as Model<EventSignatureDoc> | undefined) ?? mongoose.model<EventSignatureDoc>('EventSignature', sigSchema);
+const places = (e: Pick<KartEventDoc, 'registrations'>) => e.registrations.length;
 
 /** Short code used in bank references: type letter + day + month, e.g. "P0702". */
 export function payCodeFor(e: Pick<KartEventDoc, 'type' | 'startsAt'>): string {
@@ -107,8 +95,8 @@ export async function memberEvents(u: CurrentUser) {
   });
 }
 
-/** Member books a practice or social event. Juniors need a parent / guardian signature and SO approval. */
-export async function bookEvent(u: CurrentUser, eventId: string, input: { terms: boolean; guardianName?: string; signaturePng?: Buffer | null }) {
+/** Member books a practice or social event. A junior's place waits for the Safeguarding Officer. */
+export async function bookEvent(u: CurrentUser, eventId: string, input: { terms: boolean }) {
   if (!canBookEvents(u)) throw new Error('Only active SDK members and staff can book events.');
   if (!input.terms) throw new Error('Please tick that you understand the event terms.');
   const ev = await loadEvent(eventId);
@@ -118,27 +106,25 @@ export async function bookEvent(u: CurrentUser, eventId: string, input: { terms:
   if (ev.registrations.some((r) => r.driverId === k || r.accountId === u.accountId)) throw new Error('You are already booked on this event.');
   if (places(ev) >= ev.capacity) throw new Error('This event is full.');
   const { name, category } = await memberInfo(u);
-  const reg: Registration = { driverId: k, heat: null, paid: false, checkedIn: false, at: new Date(), accountId: u.accountId, name, category, state: 'booked' };
-  if (category === 'junior') {
-    const gName = (input.guardianName ?? '').trim().replace(/\s+/g, ' ');
-    if (gName.length < 3) throw new Error('Your parent or guardian must type their full name.');
-    if (!input.signaturePng || input.signaturePng.length < 500) throw new Error('Your parent or guardian must sign.');
-    const sig = await EventSignature.create({ eventId, regKey: k, data: input.signaturePng });
-    reg.guardian = { name: gName.slice(0, 80), signedAt: new Date(), signatureId: String(sig._id) };
-    reg.state = 'pending_so';
-  }
   ev.waitingList = ev.waitingList.filter((w) => w !== k);
-  ev.registrations.push(reg);
+  const junior = category === 'junior';
+  ev.registrations.push({
+    driverId: k,
+    heat: null,
+    paid: false,
+    checkedIn: false,
+    at: new Date(),
+    accountId: u.accountId,
+    discordId: u.discordId,
+    name,
+    category,
+    state: junior ? 'pending_so' : 'booked',
+  });
   ev.markModified('registrations');
   await ev.save();
-  await audit({
-    actorAccountId: u.accountId,
-    actorDiscordId: u.discordId,
-    action: 'event.booked',
-    targetId: eventId,
-    after: { event: ev.name, junior: category === 'junior' },
-  });
-  if (category === 'junior')
+  await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.booked', targetId: eventId, after: { event: ev.name, junior } });
+  await queueEventSync(eventId);
+  if (junior)
     after(async () =>
       pushTo(await accountsWithPermission(['safeguarding.manage']), 'staff', {
         title: 'SDK staff',
@@ -159,6 +145,7 @@ export async function joinWaitingList(u: CurrentUser, eventId: string) {
   ev.waitingList.push(k);
   await ev.save();
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.waitlisted', targetId: eventId, after: ev.name });
+  await queueEventSync(eventId);
 }
 
 /** Member: "I have paid" (bank transfer). Staff then mark it Paid. */
@@ -173,27 +160,47 @@ export async function claimEventPaid(u: CurrentUser, eventId: string) {
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.payment_claimed', targetId: eventId, after: ev.name });
 }
 
-/** Safeguarding Officer approves a junior booking. */
-export async function approveJuniorBooking(u: CurrentUser, eventId: string, regKey: string) {
+/** Safeguarding Officer: after checking with the parent / guardian, approve or decline a junior's place. */
+export async function decideJuniorBooking(u: CurrentUser, eventId: string, regKey: string, approve: boolean, reason = '') {
   if (!can(u, 'safeguarding.manage')) throw new Error('Only the Safeguarding Officer can approve junior bookings.');
   const ev = await loadEvent(eventId);
   const r = ev.registrations.find((x) => x.driverId === regKey);
   if (!r || r.state !== 'pending_so') return;
-  r.state = 'booked';
-  r.soApproved = { by: who(u), at: new Date() };
+  if (approve) {
+    r.state = 'booked';
+    r.soApproved = { by: who(u), at: new Date() };
+  } else {
+    ev.registrations = ev.registrations.filter((x) => x.driverId !== regKey);
+    // Practice: the waiting list moves up into the freed place.
+    const next = ev.type === 'practice' && ev.registrations.length < ev.capacity ? ev.waitingList.shift() : undefined;
+    if (next)
+      ev.registrations.push({
+        driverId: next,
+        heat: null,
+        paid: false,
+        checkedIn: false,
+        at: new Date(),
+        accountId: next.startsWith('acc:') ? next.slice(4) : null,
+        state: 'booked',
+      });
+  }
   ev.markModified('registrations');
   await ev.save();
-  await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.junior_approved', targetId: eventId, after: ev.name });
+  await audit({
+    actorAccountId: u.accountId,
+    actorDiscordId: u.discordId,
+    action: approve ? 'event.junior_approved' : 'event.junior_declined',
+    targetId: eventId,
+    after: ev.name,
+    reason: reason || null,
+  });
+  await queueEventSync(eventId);
   if (r.accountId) {
-    const accountId = r.accountId;
-    after(() =>
-      pushTo([accountId], 'events', {
-        title: 'SDK event',
-        body: 'Your event booking has been approved. You can now pay.',
-        url: '/portal/events',
-        tag: 'sdk-event',
-      }),
-    );
+    const to = r.accountId;
+    const body = approve
+      ? `Your place on ${ev.name} is confirmed. You can now pay.`
+      : `Your place on ${ev.name} was not confirmed. The Safeguarding Officer will explain.`;
+    after(() => pushTo([to], 'events', { title: 'SDK event', body, url: '/portal/events', tag: 'sdk-event' }));
   }
 }
 
@@ -239,7 +246,6 @@ export async function cancelEvent(u: CurrentUser, eventId: string, targetId: str
         checkedIn: false,
         at: new Date(),
         accountId: next.startsWith('acc:') ? next.slice(4) : null,
-        state: 'booked',
         movedFrom: ev.name,
       });
     }
@@ -262,6 +268,8 @@ export async function cancelEvent(u: CurrentUser, eventId: string, targetId: str
     reason: why,
     after: { event: ev.name, movedTo: target?.name ?? 'to be confirmed', people: members.length },
   });
+  await queueEventSync(eventId);
+  if (target) await queueEventSync(String(target._id));
   const body = target
     ? `${ev.name} was cancelled by SDK. Your place has moved to ${target.name}.`
     : `${ev.name} is postponed by SDK. Your place is kept; the new date will follow.`;

@@ -8,7 +8,7 @@ import { connectDb } from '@/lib/db';
 import { formatGBP } from '@/lib/finance/money';
 import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, type EventStatus } from '@/lib/karting';
 import { Account } from '@/lib/models';
-import { approveJuniorAction, cancelEventAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
+import { cancelEventAction, decideJuniorAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,13 +50,13 @@ function Toggle({ id, driverId, f, on, labels }: { id: string; driverId: string;
 }
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<{ s?: string; id?: string; ok?: string; error?: string }> }) {
-  // Fixture & Event Officer / staff manage events; the Safeguarding Officer also needs this page to approve junior bookings.
+  // Fixture & Event Officer / staff manage events; the Safeguarding Officer opens it to confirm junior places.
   const user = await requireUser();
   if (!user.permissions.includes('events.update') && !user.permissions.includes('safeguarding.manage')) redirect('/portal?denied=1');
+  const isSO = user.permissions.includes('safeguarding.manage');
   const canCreate = user.permissions.includes('events.create');
   const canPublish = user.permissions.includes('events.publish');
   const { s = '', id, ok, error } = await searchParams;
-  const isSO = user.permissions.includes('safeguarding.manage');
   await connectDb();
   const [events, drivers] = await Promise.all([
     KartEvent.find().sort({ startsAt: -1 }).limit(200).lean(),
@@ -285,7 +285,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                                 Heat
                               </th>
                               <th scope="col" className="px-2 py-2">
-                                Guardian / SO
+                                Safeguarding
                               </th>
                               <th scope="col" className="px-2 py-2">
                                 Fee
@@ -334,41 +334,28 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                                     </form>
                                   </td>
                                   <td className="px-2 py-2 text-xs">
-                                    {r.guardian ? (
-                                      <>
-                                        <span className="block">
-                                          Signed: {r.guardian.name}
-                                          {isSO && (
-                                            <>
-                                              {' '}
-                                              ·{' '}
-                                              <a
-                                                href={`/api/events/signature/${sid}/${encodeURIComponent(r.driverId)}`}
-                                                target="_blank"
-                                                rel="noopener"
-                                                className="underline"
-                                              >
-                                                view
-                                              </a>
-                                            </>
-                                          )}
-                                        </span>
-                                        {r.state === 'pending_so' ? (
-                                          isSO ? (
-                                            <form action={approveJuniorAction} className="mt-1">
+                                    {r.state === 'pending_so' ? (
+                                      isSO ? (
+                                        <div className="flex flex-wrap gap-1">
+                                          {(['approve', 'decline'] as const).map((d) => (
+                                            <form key={d} action={decideJuniorAction}>
                                               <input type="hidden" name="id" value={sid} />
                                               <input type="hidden" name="key" value={r.driverId} />
-                                              <button type="submit" className="h-7 rounded bg-saltire px-2 text-xs font-semibold text-white">
-                                                Approve (SO)
+                                              <input type="hidden" name="decision" value={d} />
+                                              <button
+                                                type="submit"
+                                                className={`h-7 rounded px-2 text-xs font-semibold ${d === 'approve' ? 'bg-saltire text-white' : 'text-red-700 ring-1 ring-red-300'}`}
+                                              >
+                                                {d === 'approve' ? 'Parent checked: confirm' : 'Decline'}
                                               </button>
                                             </form>
-                                          ) : (
-                                            <span className="font-bold text-amber-700">SO to approve</span>
-                                          )
-                                        ) : (
-                                          <span className="font-bold text-emerald-700">SO approved{r.soApproved ? ` · ${r.soApproved.by}` : ''}</span>
-                                        )}
-                                      </>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <span className="font-bold text-amber-700">Junior · SO to check</span>
+                                      )
+                                    ) : r.soApproved ? (
+                                      <span className="font-bold text-emerald-700">Junior · SO confirmed</span>
                                     ) : (
                                       '—'
                                     )}
@@ -424,8 +411,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </form>
                     <p className="mt-3 text-xs text-slate-500">
                       Races: drivers are entered here by the Fixture &amp; Event Officer / staff. Practice and social: members and staff book themselves in the
-                      Member Portal. Junior bookings need a parent / guardian signature and Safeguarding Officer approval. “Paid” is marked by staff when the
-                      money reaches SDK&apos;s bank.
+                      Member Portal or Discord. Junior places wait until the Safeguarding Officer has checked with the parent / guardian. “Paid” is marked by
+                      staff when the money reaches SDK&apos;s bank.
                     </p>
                   </section>
                 </>

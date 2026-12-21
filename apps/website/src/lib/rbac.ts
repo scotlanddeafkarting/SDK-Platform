@@ -70,7 +70,22 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     name: 'Chairperson',
     category: 'governance',
     description: 'Chairs the Board of Trustees. Also Deputy Safeguarding Lead.',
-    permissions: ['portal.access', 'staff.access', 'members.read', 'members.approve', 'safeguarding.read', 'safeguarding.manage', 'governance.read', 'governance.vote', 'meetings.manage', 'finance.read', 'announcements.manage', 'documents.manage', 'audit.read', 'platform.read'],
+    permissions: [
+      'portal.access',
+      'staff.access',
+      'members.read',
+      'members.approve',
+      'safeguarding.read',
+      'safeguarding.manage',
+      'governance.read',
+      'governance.vote',
+      'meetings.manage',
+      'finance.read',
+      'announcements.manage',
+      'documents.manage',
+      'audit.read',
+      'platform.read',
+    ],
   },
   {
     key: 'trustee',
@@ -91,14 +106,35 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     name: 'Secretary',
     category: 'officer',
     description: 'Non-trustee officer. Minutes, records and membership administration. No voting rights.',
-    permissions: ['portal.access', 'staff.access', 'members.read', 'members.update', 'membership.manage', 'governance.read', 'meetings.manage', 'documents.manage', 'announcements.manage'],
+    permissions: [
+      'portal.access',
+      'staff.access',
+      'members.read',
+      'members.update',
+      'membership.manage',
+      'governance.read',
+      'meetings.manage',
+      'documents.manage',
+      'announcements.manage',
+    ],
   },
   {
     key: 'fixture_event_officer',
     name: 'Fixture & Event Officer',
     category: 'officer',
     description: 'Organises fixtures, events and race days.',
-    permissions: ['finance.events.read', 'portal.access', 'staff.access', 'events.create', 'events.update', 'events.publish', 'races.manage', 'results.publish', 'championship.manage', 'announcements.manage'],
+    permissions: [
+      'finance.events.read',
+      'portal.access',
+      'staff.access',
+      'events.create',
+      'events.update',
+      'events.publish',
+      'races.manage',
+      'results.publish',
+      'championship.manage',
+      'announcements.manage',
+    ],
   },
   {
     key: 'safeguarding_officer',
@@ -148,16 +184,48 @@ export type StaffGroup = (typeof STAFF_GROUPS)[number];
  */
 export const STAFF_SECTIONS = [
   { slug: '', label: 'Dashboard', group: '', permission: 'staff.access', icon: 'LayoutDashboard' },
-  { slug: 'members', label: 'Members List', group: 'Members', permission: 'staff.access', anyOf: ['members.read', 'members.approve'], also: ['/staff/applications'], icon: 'Users' },
+  {
+    slug: 'members',
+    label: 'Members List',
+    group: 'Members',
+    permission: 'staff.access',
+    anyOf: ['members.read', 'members.approve'],
+    also: ['/staff/applications'],
+    icon: 'Users',
+  },
   { slug: 'enquiries', label: 'Tickets', group: 'Support & Safeguarding', permission: 'members.read', icon: 'Mail' },
-  { slug: 'reports', label: 'Discord Reports', group: 'Support & Safeguarding', permission: 'staff.access', anyOf: ['safeguarding.read', 'moderation.manage'], also: ['/staff/guardian'], icon: 'Flag' },
+  {
+    slug: 'reports',
+    label: 'Discord Reports',
+    group: 'Support & Safeguarding',
+    permission: 'staff.access',
+    anyOf: ['safeguarding.read', 'moderation.manage'],
+    also: ['/staff/guardian'],
+    icon: 'Flag',
+  },
   { slug: 'safeguarding', label: 'Safeguarding Reports', group: 'Support & Safeguarding', permission: 'safeguarding.read', icon: 'Shield' },
-  { slug: 'leadership', label: 'Leadership & Governance', group: 'Governance', permission: 'staff.access', anyOf: ['staff.manage', 'governance.read', 'website.manage'], also: ['/staff/board', '/staff/management', '/staff/staff'], icon: 'Landmark' },
+  {
+    slug: 'leadership',
+    label: 'Leadership & Governance',
+    group: 'Governance',
+    permission: 'staff.access',
+    anyOf: ['staff.manage', 'governance.read', 'website.manage'],
+    also: ['/staff/board', '/staff/management', '/staff/staff'],
+    icon: 'Landmark',
+  },
   { slug: 'meetings', label: 'Meetings & Decisions', group: 'Governance', permission: 'governance.read', also: ['/staff/voting'], icon: 'NotebookPen' },
   { slug: 'documents', label: 'Documents & Policies', group: 'Governance', permission: 'documents.manage', icon: 'FileText' },
-  // Safeguarding Officer sees Events too, to approve junior bookings.
+  // The Safeguarding Officer sees Events too, to confirm junior places.
   { slug: 'events', label: 'Events', group: 'Racing', permission: 'staff.access', anyOf: ['events.update', 'safeguarding.manage'], icon: 'CalendarDays' },
-  { slug: 'drivers', label: 'Drivers & Teams', group: 'Racing', permission: 'staff.access', anyOf: ['races.manage', 'teams.manage'], also: ['/staff/teams'], icon: 'Gauge' },
+  {
+    slug: 'drivers',
+    label: 'Drivers & Teams',
+    group: 'Racing',
+    permission: 'staff.access',
+    anyOf: ['races.manage', 'teams.manage'],
+    also: ['/staff/teams'],
+    icon: 'Gauge',
+  },
   { slug: 'championship', label: 'Championships', group: 'Racing', permission: 'championship.manage', icon: 'Trophy' },
   { slug: 'finance', label: 'Finance Management', group: 'Finance', permission: 'finance.read', icon: 'PoundSterling' },
   { slug: 'event-payments', label: 'Event Payments', group: 'Finance', permission: 'finance.events.read', icon: 'CreditCard' },
@@ -167,7 +235,15 @@ export const STAFF_SECTIONS = [
   { slug: 'platform', label: 'Platform Status', group: 'System', permission: 'platform.read', icon: 'Server' },
   { slug: 'audit', label: 'Audit Log', group: 'System', permission: 'audit.read', icon: 'ScrollText' },
   { slug: 'settings', label: 'Settings', group: 'System', permission: 'system.configure', icon: 'Settings' },
-] as const satisfies readonly { slug: string; label: string; group: StaffGroup; permission: Permission; anyOf?: readonly Permission[]; also?: readonly string[]; icon: string }[];
+] as const satisfies readonly {
+  slug: string;
+  label: string;
+  group: StaffGroup;
+  permission: Permission;
+  anyOf?: readonly Permission[];
+  also?: readonly string[];
+  icon: string;
+}[];
 
 export type StaffSlug = (typeof STAFF_SECTIONS)[number]['slug'];
 

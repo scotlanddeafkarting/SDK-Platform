@@ -14,14 +14,8 @@ const str = (fd: FormData, k: string) => (typeof fd.get(k) === 'string' ? (fd.ge
 export async function bookAction(fd: FormData) {
   const user = await requireUser();
   const id = str(fd, 'id');
-  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(str(fd, 'signature'));
-  if (m && m[1]!.length > 400_000) back(id, 'error=The signature is too large. Clear it and sign again.');
   try {
-    await bookEvent(user, id, {
-      terms: fd.get('terms') === 'on',
-      guardianName: str(fd, 'guardianName'),
-      signaturePng: m ? Buffer.from(m[1]!, 'base64') : null,
-    });
+    await bookEvent(user, id, { terms: fd.get('terms') === 'on' });
   } catch (e) {
     fail(id, e);
   }

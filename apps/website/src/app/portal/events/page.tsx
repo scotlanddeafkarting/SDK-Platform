@@ -8,7 +8,6 @@ import { EVENT_TYPE_LABEL } from '@/lib/karting';
 import { paymentSettings } from '@/lib/membership/payment';
 import { Account } from '@/lib/models';
 import { bookAction, paidAction, waitAction } from './actions';
-import { SignatureField } from './SignatureField';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,7 +126,11 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                   </dt>
                   <dd>{sel.circuit}</dd>
                   <dt className="text-slate-500">Who can book</dt>
-                  <dd>{sel.type === 'race' ? 'Entered by the Fixture & Event Officer' : 'Active members and staff'}</dd>
+                  <dd>
+                    {sel.type === 'race'
+                      ? 'Entered by the Fixture & Event Officer'
+                      : 'Active members and staff (juniors: Safeguarding checks with your parent / guardian)'}
+                  </dd>
                   <dt className="text-slate-500">Fee</dt>
                   <dd className="font-bold">{sel.feePence ? formatGBP(sel.feePence) : 'Free'}</dd>
                   <dt className="text-slate-500">Places</dt>
@@ -143,14 +146,17 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
               </section>
 
               {/* What this person can do next */}
+
               {sel.mine?.state === 'pending_so' && (
                 <section className={`${card} ring-2 ring-amber-400`}>
                   <h2 className={h2}>Waiting for the Safeguarding Officer</h2>
-                  <p className="text-sm">Your parent / guardian has signed. The Safeguarding Officer will check and approve your booking, then you can pay.</p>
+                  <p className="text-sm">
+                    Your place is held. The Safeguarding Officer will check with your parent or guardian, then confirm. After that you can pay.
+                  </p>
                 </section>
               )}
 
-              {sel.mine && sel.mine.state === 'booked' && !sel.mine.paid && sel.feePence > 0 && (
+              {sel.mine && sel.mine.state !== 'pending_so' && !sel.mine.paid && sel.feePence > 0 && (
                 <section className={`${card} ring-2 ring-[#58b7ff]`}>
                   <h2 className={h2}>{sel.mine.claimedAt ? 'Payment sent: being checked' : 'Pay for your place'}</h2>
                   {settings.bank ? (
@@ -213,31 +219,17 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                   <form action={bookAction} className="space-y-4">
                     <input type="hidden" name="id" value={sel.id} />
                     {junior && (
-                      <div className="rounded-lg bg-amber-50 p-4 ring-1 ring-amber-300">
-                        <p className="font-bold">Parent / guardian permission (junior members 14–17)</p>
-                        <p className="mt-1 text-sm">
-                          Your parent or guardian signs here on your phone. Then the Safeguarding Officer checks and approves your booking.
-                        </p>
-                        <label className="mt-3 block text-sm font-semibold">
-                          Parent / guardian full name
-                          <input
-                            name="guardianName"
-                            required
-                            minLength={3}
-                            maxLength={80}
-                            autoComplete="off"
-                            className="mt-1 block w-full rounded-md border px-3 py-2 text-sm"
-                          />
-                        </label>
-                        <SignatureField name="signature" label="Parent / guardian signature" />
-                      </div>
+                      <p className="rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
+                        Junior members (14–17): your place is held, and the <strong>Safeguarding Officer</strong> checks with your parent or guardian before it
+                        is confirmed.
+                      </p>
                     )}
                     <label className="flex items-start gap-2 text-sm">
                       <input type="checkbox" name="terms" required className="mt-0.5 h-5 w-5" />
                       <span>I understand: {EVENT_TERMS}</span>
                     </label>
                     <button type="submit" className={btn}>
-                      {junior ? 'Send for approval' : `Book place${sel.feePence ? ` · ${formatGBP(sel.feePence)}` : ''}`}
+                      {`Book place${sel.feePence ? ` · ${formatGBP(sel.feePence)}` : ''}`}
                     </button>
                   </form>
                 </section>

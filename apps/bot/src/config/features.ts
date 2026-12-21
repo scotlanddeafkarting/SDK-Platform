@@ -17,6 +17,8 @@ export const features = {
   automod: true,
   /** Private reports from members: /report and Apps → Report message / Report user (Phase 2C). */
   reports: true,
+  /** Event sign-up posts, Discord Events, reminders (website ↔ Guardian). */
+  events: true,
 } as const satisfies Record<string, boolean>;
 
 export type FeatureName = keyof typeof features;

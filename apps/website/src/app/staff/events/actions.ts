@@ -8,7 +8,8 @@ import { audit } from '@/lib/audit';
 import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
-import { approveJuniorBooking, cancelEvent, payCodeFor } from '@/lib/event-booking';
+import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
+import { queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
 import { pushTo } from '@/lib/push';
@@ -79,6 +80,7 @@ export async function setEventStatus(formData: FormData): Promise<void> {
     after: status,
     reason: ev.name,
   });
+  await queueEventSync(id);
   done(id);
 }
 
@@ -100,6 +102,7 @@ export async function registerDriver(formData: FormData): Promise<void> {
     targetId: id,
     after: driver.name,
   });
+  await queueEventSync(id);
   done(id);
 }
 
@@ -133,7 +136,6 @@ export async function updateRegistration(formData: FormData): Promise<void> {
         at: new Date(),
         accountId,
         name: acc ? acc.discordDisplayName || acc.discordUsername : null,
-        state: 'booked',
       });
       if (accountId) movedUp = accountId;
     }
@@ -152,6 +154,7 @@ export async function updateRegistration(formData: FormData): Promise<void> {
     targetId: d.id,
     after: { driverId: d.driverId, value: d.value ?? null },
   });
+  await queueEventSync(d.id);
   if (movedUp) {
     const to = movedUp;
     after(() =>
@@ -167,19 +170,6 @@ const failTo = (id: string, e: unknown): never => {
   return go(id, `error=${encodeURIComponent(e instanceof Error ? e.message : 'Something went wrong')}`);
 };
 
-/** Safeguarding Officer approves a junior's booking (parent / guardian already signed). */
-export async function approveJuniorAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
-  const { id, key } = z.object({ id: oid, key: z.string().max(80) }).parse(Object.fromEntries(formData));
-  try {
-    await approveJuniorBooking(user, id, key);
-  } catch (e) {
-    failTo(id, e);
-  }
-  done(id);
-  go(id, 'ok=Junior booking approved');
-}
-
 /** SDK cancels: places move to another event, or stay with the date "to be confirmed". */
 export async function cancelEventAction(formData: FormData): Promise<void> {
   const user = await requirePermission('events.update');
@@ -194,4 +184,17 @@ export async function cancelEventAction(formData: FormData): Promise<void> {
   revalidatePath('/staff/events');
   revalidatePath('/portal/events');
   go(d.target !== 'tbc' ? d.target : d.id, `ok=${encodeURIComponent(msg)}`);
+}
+
+/** Safeguarding Officer: approve or decline a junior's place after checking with the parent / guardian. */
+export async function decideJuniorAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const d = z.object({ id: oid, key: z.string().max(80), decision: z.enum(['approve', 'decline']) }).parse(Object.fromEntries(formData));
+  try {
+    await decideJuniorBooking(user, d.id, d.key, d.decision === 'approve');
+  } catch (e) {
+    failTo(d.id, e);
+  }
+  done(d.id);
+  go(d.id, `ok=${d.decision === 'approve' ? 'Junior place confirmed' : 'Junior place declined'}`);
 }

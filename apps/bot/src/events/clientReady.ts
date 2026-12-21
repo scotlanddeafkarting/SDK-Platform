@@ -13,6 +13,7 @@ import {
 } from '../modules/reports/reportService.js';
 import { startAnnounceJobs } from '../modules/announcements/announceJobs.js';
 import { startMemberRoleJobs } from '../modules/membership/memberRoleJobs.js';
+import { startEventJobs } from '../modules/events/eventService.js';
 import { startReportJobs } from '../modules/reports/reportJobs.js';
 import { ensureRolesMessage } from '../modules/welcome/services/rolesMessage.js';
 import { ensureRulesMessage } from '../modules/welcome/services/rulesMessage.js';
@@ -37,6 +38,7 @@ export default defineEvent({
     startRosterSnapshot(client, { guildId: ctx.guild.guildId, logger: ctx.logger });
     startAnnounceJobs(ctx);
     startMemberRoleJobs(ctx);
+    if (isFeatureEnabled('events')) startEventJobs(ctx);
 
     // SDK Guardian is for SDK's server only. Leave any other server.
     for (const guild of client.guilds.cache.values()) {
