@@ -9,6 +9,7 @@ import { paymentSettings } from '@/lib/membership/payment';
 import { Account } from '@/lib/models';
 import { EventFields } from '@/components/EventFields';
 import { toUkLocal } from '@/lib/event-create';
+import { readEventDraft } from '@/lib/event-draft';
 import { bookAction, cancelPlaceAction, createMemberEventAction, editMyEventAction, paidAction, waitAction } from './actions';
 import { canCreateAsMember, canCreateAsStaff } from '@/lib/event-create';
 
@@ -37,6 +38,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
   ]);
   const junior = acc?.membershipCategory === 'junior';
   const mayBook = canBookEvents(user);
+  const draft = sp.error ? await readEventDraft() : null;
   const mayCreate = !canCreateAsStaff(user) && (await canCreateAsMember(user));
   const sel = events.find((e) => e.id === sp.id) ?? events[0];
   const mine = events.filter((e) => e.mine || e.waiting);
@@ -365,10 +367,10 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
       )}
 
       {mayCreate && (
-        <details className={`${card} mt-6`}>
+        <details className={`${card} mt-6`} open={draft ? true : undefined}>
           <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Create a practice session</summary>
           <form action={createMemberEventAction} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <EventFields staff={false} type="practice" />
+            <EventFields key={draft ? 'draft' : 'new'} staff={false} type="practice" v={draft ?? undefined} />
             <p className="text-xs text-slate-500 sm:col-span-2">
               Your practice session is published straight away here and in #event-calendar on Discord. Everyone pays the circuit directly: SDK takes no money
               for member events.

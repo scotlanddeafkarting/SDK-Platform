@@ -25,6 +25,7 @@ import {
 import { Account } from '@/lib/models';
 import { EventFields, type SeasonOption } from '@/components/EventFields';
 import { toUkLocal } from '@/lib/event-create';
+import { readEventDraft } from '@/lib/event-draft';
 import {
   cancelEventAction,
   decideJuniorAction,
@@ -98,6 +99,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
     kind: c.kind,
     rounds: c.rounds.map((x) => ({ name: x.name, free: !x.eventId })),
   }));
+  const draft = error ? await readEventDraft() : null;
   const pickType = (NEW_EVENT_TYPES as readonly string[]).includes(newType ?? '') ? (newType as NewEventType) : null;
   const byId = new Map(drivers.map((d) => [String(d._id), d]));
   // Member bookings use "acc:<accountId>"; names for the waiting list come from the account.
@@ -291,7 +293,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                       </p>
                     )}
                     {!['cancelled', 'finished'].includes(sel.status) && user.permissions.includes('events.update') && (
-                      <details className="mt-4" open={sel.status === 'draft' && !sel.feePence && !sel.payInfo ? true : undefined}>
+                      <details className="mt-4" open={draft?.id === sid || (sel.status === 'draft' && !sel.feePence && !sel.payInfo) ? true : undefined}>
                         <summary className="cursor-pointer text-sm font-semibold text-saltire">Edit event…</summary>
                         <form action={editEventAction} className="mt-3 grid gap-3 rounded-lg p-4 ring-1 ring-slate-200 sm:grid-cols-2">
                           <input type="hidden" name="id" value={sid} />
@@ -299,25 +301,29 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                             staff
                             type={sel.type}
                             seasons={seasons}
-                            v={{
-                              name: sel.name,
-                              championshipId: sel.champ?.championshipId ?? '',
-                              round: sel.champ?.round ?? '',
-                              circuit: sel.circuit,
-                              startsAt: toUkLocal(new Date(sel.startsAt)),
-                              capacity: sel.capacity,
-                              fee: sel.feePence ? (sel.feePence / 100).toFixed(2) : '',
-                              payMethod: sel.payMethod ?? 'sdk_bank',
-                              payInfo: sel.payInfo ?? '',
-                              accessNotes: sel.accessNotes ?? '',
-                              details: sel.details ?? '',
-                              hostClub: sel.external?.hostClub ?? '',
-                              country: sel.external?.country ?? '',
-                              endsAt: sel.external?.endsAt ? toUkLocal(new Date(sel.external.endsAt)) : '',
-                              entryDeadline: sel.external?.entryDeadline ? toUkLocal(new Date(sel.external.entryDeadline)).slice(0, 10) : '',
-                              feeText: sel.external?.feeText ?? '',
-                              docLinks: sel.external?.docLinks ?? '',
-                            }}
+                            v={
+                              draft?.id === sid
+                                ? draft
+                                : {
+                                    name: sel.name,
+                                    championshipId: sel.champ?.championshipId ?? '',
+                                    round: sel.champ?.round ?? '',
+                                    circuit: sel.circuit,
+                                    startsAt: toUkLocal(new Date(sel.startsAt)),
+                                    capacity: sel.capacity,
+                                    fee: sel.feePence ? (sel.feePence / 100).toFixed(2) : '',
+                                    payMethod: sel.payMethod ?? 'sdk_bank',
+                                    payInfo: sel.payInfo ?? '',
+                                    accessNotes: sel.accessNotes ?? '',
+                                    details: sel.details ?? '',
+                                    hostClub: sel.external?.hostClub ?? '',
+                                    country: sel.external?.country ?? '',
+                                    endsAt: sel.external?.endsAt ? toUkLocal(new Date(sel.external.endsAt)) : '',
+                                    entryDeadline: sel.external?.entryDeadline ? toUkLocal(new Date(sel.external.entryDeadline)).slice(0, 10) : '',
+                                    feeText: sel.external?.feeText ?? '',
+                                    docLinks: sel.external?.docLinks ?? '',
+                                  }
+                            }
                           />
                           <p className="text-xs text-slate-500 sm:col-span-2">
                             Discord updates by itself. Places cannot go below the number booked. Once someone has paid, the fee and payment method are locked.
@@ -644,7 +650,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     key={t}
                     href={`/staff/events?new=${t}#new-event`}
                     aria-current={pickType === t ? 'true' : undefined}
-                    className={`rounded-lg p-3 text-sm ring-1 ${pickType === t ? 'ring-2 ring-saltire' : 'ring-slate-200 hover:ring-saltire'}`}
+                    className={`rounded-lg p-3 text-sm ring-1 transition-colors ${pickType === t ? 'bg-saltire/25 ring-2 ring-[#58b7ff]' : 'ring-slate-200 hover:bg-saltire/15 hover:ring-2 hover:ring-[#58b7ff] focus-visible:ring-2 focus-visible:ring-[#58b7ff] focus-visible:outline-none'}`}
                   >
                     <span className="block font-bold text-ink">{EVENT_TYPE_LABEL[t]}</span>
                     <span className="mt-1 block text-xs text-slate-500">{EVENT_TYPE_HINT[t]}</span>
@@ -653,7 +659,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
               </div>
               {pickType && (
                 <form id="new-event" action={createEvent} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
-                  <EventFields staff type={pickType} seasons={seasons} />
+                  <EventFields key={draft ? 'draft' : 'new'} staff type={pickType} seasons={seasons} v={draft && !draft.id ? draft : undefined} />
                   <p className="text-xs text-slate-500 sm:col-span-2">
                     New events start as <strong>Draft</strong>. Press <strong>Publish</strong> when ready (needs events.publish).
                   </p>

@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
 import { bookEvent, cancelMyPlace, claimEventPaid, joinWaitingList } from '@/lib/event-booking';
+import { clearEventDraft, saveEventDraft } from '@/lib/event-draft';
 import { createEventRecord, updateEventRecord } from '@/lib/event-create';
 
 const back = (id: string, q: string): never => redirect(`/portal/events?id=${id}&${q}`);
@@ -67,8 +68,10 @@ export async function createMemberEventAction(fd: FormData) {
     await createEventRecord(user, Object.fromEntries(fd));
   } catch (e) {
     if (e && typeof e === 'object' && 'digest' in e) throw e;
+    await saveEventDraft(fd);
     redirect(`/portal/events?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}`);
   }
+  await clearEventDraft();
   revalidatePath('/portal/events');
   redirect('/portal/events?ok=created');
 }

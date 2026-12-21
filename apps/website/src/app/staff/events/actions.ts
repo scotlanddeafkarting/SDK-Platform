@@ -10,6 +10,7 @@ import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
 import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
 import { checkHostLogo, createEventRecord, saveDrawnTeams, stashHostLogo, updateEventRecord } from '@/lib/event-create';
+import { clearEventDraft, saveEventDraft } from '@/lib/event-draft';
 import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
@@ -27,8 +28,11 @@ export async function createEvent(formData: FormData): Promise<void> {
     await stashHostLogo(id, logo);
   } catch (e) {
     if (e && typeof e === 'object' && 'digest' in e) throw e;
-    redirect(`/staff/events?error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}`);
+    await saveEventDraft(formData);
+    const type = encodeURIComponent(String(formData.get('type') ?? ''));
+    redirect(`/staff/events?new=${type}&error=${encodeURIComponent(e instanceof Error ? e.message : 'Could not create the event')}#new-event`);
   }
+  await clearEventDraft();
   revalidatePath('/staff/events');
   redirect(`/staff/events?id=${id}`);
 }
@@ -208,8 +212,10 @@ export async function editEventAction(formData: FormData): Promise<void> {
     await updateEventRecord(actor, id, Object.fromEntries(formData));
     await stashHostLogo(id, logo);
   } catch (e) {
+    if (!(e && typeof e === 'object' && 'digest' in e)) await saveEventDraft(formData);
     failTo(id, e);
   }
+  await clearEventDraft();
   done(id);
   go(id, 'ok=Event saved');
 }

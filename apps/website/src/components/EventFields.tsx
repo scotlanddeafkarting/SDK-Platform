@@ -93,6 +93,7 @@ export function EventFields({ type, v, staff, seasons = [] }: { type: EventType;
           {ext ? 'Link or how to enter' : 'Circuit link or how to pay (if paying yourself)'}
           <input
             name="payInfo"
+            required={ext}
             maxLength={500}
             defaultValue={v?.payInfo}
             placeholder={ext ? 'https://… or e.g. Contact NIDKC for payment details' : 'https://… or e.g. Pay at reception on the day'}
