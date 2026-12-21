@@ -23,9 +23,6 @@ export const WIDGETS = [
   { id: 'access', title: 'Your access', permission: 'staff.access' },
 ] as const satisfies readonly WidgetDef[];
 
-export type WidgetId = (typeof WIDGETS)[number]['id'];
-export const WIDGET_IDS = WIDGETS.map((w) => w.id) as string[];
-
 export const DEFAULT_LAYOUT: LayoutItem[] = [
   { id: 'action', size: 'wide' }, { id: 'members', size: 'small' }, { id: 'apps', size: 'small' }, { id: 'enq', size: 'small' },
   { id: 'sg', size: 'small' }, { id: 'events', size: 'wide' }, { id: 'guardian', size: 'small' }, { id: 'board', size: 'small' },

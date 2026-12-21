@@ -25,7 +25,6 @@ export const TX_CATEGORIES = [
 ] as const;
 export type TxCategory = (typeof TX_CATEGORIES)[number]['key'];
 export const CATEGORY_KEYS = TX_CATEGORIES.map((c) => c.key) as [TxCategory, ...TxCategory[]];
-export const CATEGORY_LABEL_MAP = Object.fromEntries(TX_CATEGORIES.map((c) => [c.key, c.label])) as Record<TxCategory, string>;
 export const categoryLabel = (k: string) => TX_CATEGORIES.find((c) => c.key === k)?.label ?? k;
 export const categoryType = (k: string): TxType | null => TX_CATEGORIES.find((c) => c.key === k)?.type ?? null;
 

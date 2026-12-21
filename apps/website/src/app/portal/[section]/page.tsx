@@ -19,7 +19,7 @@ const TAB_SETS: Record<string, { href: string; label: string }[]> = {
   events: [{ href: '/portal/events', label: 'Upcoming Events' }, { href: '/portal/registration', label: 'Race Registration' }],
   results: [{ href: '/portal/results', label: 'Race Results' }, { href: '/portal/statistics', label: 'Statistics' }],
 };
-const TAB_OF: Record<string, string> = { membership: 'membership', card: 'membership', discipline: 'membership', events: 'events', registration: 'events', results: 'results', statistics: 'results' };
+const TAB_OF: Record<string, string> = { membership: 'membership', card: 'membership', discipline: 'membership', registration: 'events', results: 'results', statistics: 'results' };
 
 export default async function PortalSection({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{practice?:string;photo?:string;paid?:string;error?:string}> }) {
   const { section } = await params;
@@ -91,7 +91,6 @@ export default async function PortalSection({ params, searchParams }: { params: 
           <DigitalMembershipCard user={user}/>
         </>
       );
-    case 'events':
     case 'registration':
       return (
         <>
@@ -143,21 +142,6 @@ export default async function PortalSection({ params, searchParams }: { params: 
         <>
           <PageTitle title="My Team"></PageTitle>
           <Card>No confirmed team assignment available yet.</Card>
-        </>
-      );
-    case 'documents':
-      return (
-        <>
-          <PageTitle title="Documents & Policies" />
-          <Card>No approved member documents available yet.</Card>
-          <p className="mt-3 text-sm text-slate-600">Approved documents will be published here by the Secretary.</p>
-        </>
-      );
-    case 'notifications':
-      return (
-        <>
-          <PageTitle title="Notifications"></PageTitle>
-          <Card>No notifications available yet.</Card>
         </>
       );
     case 'settings':

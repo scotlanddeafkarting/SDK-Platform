@@ -245,8 +245,6 @@ export const STAFF_SECTIONS = [
   icon: string;
 }[];
 
-export type StaffSlug = (typeof STAFF_SECTIONS)[number]['slug'];
-
 export const MEMBERSHIP_STATUSES = [
   'guest',
   'application_incomplete',

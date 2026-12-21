@@ -7,12 +7,11 @@ import { z } from 'zod';
 import { audit } from '@/lib/audit';
 import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
-import { parsePence } from '@/lib/finance/money';
-import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
+import { cancelEvent, decideJuniorBooking } from '@/lib/event-booking';
 import { checkHostLogo, createEventRecord, saveDrawnTeams, stashHostLogo, updateEventRecord } from '@/lib/event-create';
 import { clearEventDraft, saveEventDraft } from '@/lib/event-draft';
 import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
-import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
+import { EVENT_STATUSES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
 import { pushTo } from '@/lib/push';
 

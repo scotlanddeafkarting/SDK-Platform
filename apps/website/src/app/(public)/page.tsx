@@ -4,8 +4,9 @@ import { ArrowRight, CalendarDays, Clock, MapPin, Megaphone, Trophy, UserPlus, U
 
 import { DiscordIcon, CircuitIcon, ThistleIcon } from '@/components/icons';
 import { SaltireHero } from '@/components/SaltireHero';
-import type { demoAnnouncements, demoEvents } from '@/lib/demo-data';
 
+type HomeEvent = { id: string; title: string; date: string; time: string; venue: string };
+type HomeAnnouncement = { id: string; title: string; date: string; body: string; tag: string };
 
 const FEATURES = [
   { icon: <Users className="h-11 w-11" aria-hidden="true" />, title: 'Inclusive Community', text: 'A welcoming, Deaf-led environment for all abilities.' },
@@ -24,8 +25,8 @@ function dateParts(iso: string) {
 }
 
 export default function HomePage() {
-  const events: typeof demoEvents = [];
-  const announcements: typeof demoAnnouncements = [];
+  const events: HomeEvent[] = [];
+  const announcements: HomeAnnouncement[] = [];
   return (
     <div className="bg-[#040a18] text-white">
       {/* ── Hero ── */}

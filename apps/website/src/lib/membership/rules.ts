@@ -6,7 +6,6 @@
 
 export type Category = 'adult' | 'junior';
 export const COUNTRIES = ['United Kingdom', 'Latvia', 'Ireland', 'Other country'] as const;
-export type Country = (typeof COUNTRIES)[number];
 export const CONTACT_METHODS = ['Email', 'Text', 'Discord', 'WhatsApp', 'Video call'] as const;
 export const COMMUNICATION = ['BSL', 'Written English / text', 'Spoken English', 'Lipreading'] as const;
 export const EVENT_SUPPORT = ['BSL interpreter', 'Visual briefing', 'Visual race signals'] as const;

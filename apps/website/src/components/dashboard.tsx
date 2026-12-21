@@ -77,24 +77,6 @@ export function DataTable({ caption, headers, rows }: { caption: string; headers
   );
 }
 
-export function BarChart({ data, label }: { data: { label: string; value: number }[]; label: string }) {
-  const max = Math.max(...data.map((d) => d.value), 1);
-  return (
-    <figure>
-      <div className="flex h-40 items-end gap-3" role="img" aria-label={`${label}: ${data.map((d) => `${d.label} ${d.value}`).join(', ')}`}>
-        {data.map((d) => (
-          <div key={d.label} className="flex flex-1 flex-col items-center gap-1">
-            <span className="text-xs font-semibold text-slate-700">{d.value}</span>
-            <div className="w-full rounded-t-md bg-gradient-to-t from-saltire-dark to-saltire-light" style={{ height: `${(d.value / max) * 100}%` }} />
-            <span className="text-xs text-slate-500">{d.label}</span>
-          </div>
-        ))}
-      </div>
-      <figcaption className="sr-only">{label}</figcaption>
-    </figure>
-  );
-}
-
 export function ComingSoon({ text }: { text: string }) {
   return <p className="rounded-lg border border-dashed border-slate-300 bg-mist p-4 text-sm text-slate-600">{text}</p>;
 }

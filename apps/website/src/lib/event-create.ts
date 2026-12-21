@@ -10,7 +10,6 @@ import mongoose from 'mongoose';
 import { guardianDb } from './announcement-media';
 import {
   Championship,
-  Driver,
   EVENT_TYPES,
   KartEvent,
   NO_LIMIT,
@@ -321,12 +320,4 @@ export async function saveDrawnTeams(u: CurrentUser, id: string, teamOf: Record<
   await ev.save();
   await audit({ actorAccountId: u.accountId, actorDiscordId: u.discordId, action: 'event.teams_drawn', targetId: id, after: { teams: ev.teams, drawLink } });
   await queueEventSync(id);
-}
-
-/** Names for registrations (member bookings carry a name; staff entries are Driver ids). */
-export async function registrationNames(ev: Pick<KartEventDoc, 'registrations'>): Promise<Map<string, string>> {
-  const ids = ev.registrations.map((r) => r.driverId).filter((x) => mongoose.isValidObjectId(x));
-  const drivers = ids.length ? await Driver.find({ _id: { $in: ids } }, { name: 1 }).lean() : [];
-  const byId = new Map(drivers.map((x) => [String(x._id), x.name]));
-  return new Map(ev.registrations.map((r) => [r.driverId, r.name ?? byId.get(r.driverId) ?? 'Driver']));
 }

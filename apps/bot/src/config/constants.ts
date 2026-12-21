@@ -4,7 +4,6 @@
 
 export const BOT_NAME = 'SDK Guardian';
 export const CLUB_NAME = 'Scotland Deaf Karting';
-export const CLUB_SHORT_NAME = 'SDK';
 export const SLOGAN = 'Drive • Communicate • Belong.';
 export const HOME_CIRCUIT = 'Larkhall Circuit';
 

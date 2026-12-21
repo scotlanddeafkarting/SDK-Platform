@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { CheckCircle2, Lock, TriangleAlert } from 'lucide-react';
-import { checkStep, STEPS, type ApplicationForm, type StepKey } from '@/lib/membership/form';
+import { checkStep, STEPS, type ApplicationForm } from '@/lib/membership/form';
 import {
   COMMUNICATION, CONTACT_METHODS, COUNTRIES, EVENT_SUPPORT, formatDob, formatMobile, MEDIA_ITEMS, MEDICAL_QUESTIONS, RULE_PARTS, type Category,
 } from '@/lib/membership/rules';

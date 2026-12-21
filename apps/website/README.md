@@ -10,9 +10,10 @@ Status: **prototype for the Board of Trustees demonstration (1 December 2026).**
 | SDK accounts, SDK Member ID, sessions (MongoDB) | **Real** |
 | Roles & permissions, role assignment, membership status changes | **Real** (server-checked, audited) |
 | Audit log page, SDK Platform status checks | **Real** |
-| Events, results, standings, finance, applications list, meetings | **Demo data** (yellow "Demonstration data" badge) |
+| Membership applications, events and bookings, finance, meetings, documents (staff and member pages) | **Real** (MongoDB) |
+| Public home page lists and public Events page; member race results and standings | **Not connected yet** (shown as empty) |
 
-Demo data lives in `src/lib/demo-data.ts` only. It is never written to the database.
+There is no demo data in the code.
 
 ---
 
@@ -122,7 +123,7 @@ apps/website/
 ├─ src/app/staff/            Staff Dashboard (+ actions.ts: role & status changes)
 ├─ src/app/api/auth/         Discord sign-in, callback, sign-out
 ├─ src/components/           Header, footer, Saltire flag, dashboard UI
-└─ src/lib/                  env, db, models, rbac (roles), auth, audit, demo data
+└─ src/lib/                  env, db, models, rbac (roles), auth, audit, events, finance, membership
 ```
 
 ## Known limitations / next steps

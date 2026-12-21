@@ -21,8 +21,6 @@ export const features = {
   events: true,
 } as const satisfies Record<string, boolean>;
 
-export type FeatureName = keyof typeof features;
-
 export function isFeatureEnabled(name: string): boolean {
   return (features as Record<string, boolean | undefined>)[name] === true;
 }

@@ -12,23 +12,6 @@ export const YouTubeIcon = ({ className = 'h-5 w-5' }: P) => (
 export const FacebookIcon = ({ className = 'h-5 w-5' }: P) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor"><path d="M14 8.5h2.5V5H14a4 4 0 0 0-4 4v2H8v3.5h2V22h3.5v-7.5H16l.5-3.5h-3V9.2c0-.4.3-.7.5-.7Z" /></svg>
 );
-/** Waving Saltire on a pole — same weight and style as the other feature icons. */
-export const SaltireIcon = ({ className = 'h-11 w-11' }: P) => (
-  <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-    <defs>
-      <clipPath id="saltire-wave"><path d="M10 9c6-3 11 3 17 0s9-2 13 0v20c-4-2-7-3-13 0s-11-3-17 0Z" /></clipPath>
-      <linearGradient id="saltire-shade" x1="0" x2="1"><stop offset="0" stopColor="#fff" stopOpacity=".18" /><stop offset=".5" stopColor="#000" stopOpacity=".18" /><stop offset="1" stopColor="#fff" stopOpacity=".12" /></linearGradient>
-    </defs>
-    <g clipPath="url(#saltire-wave)">
-      <rect x="8" y="4" width="34" height="30" fill="#0065BD" />
-      <path d="M10 9 40 29M40 9 10 29" stroke="#fff" strokeWidth="4.2" />
-      <rect x="8" y="4" width="34" height="30" fill="url(#saltire-shade)" />
-    </g>
-    <path d="M10 9c6-3 11 3 17 0s9-2 13 0v20c-4-2-7-3-13 0s-11-3-17 0Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    <path d="M10 6v37" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-  </svg>
-);
-
 // Circuit silhouette traced from the supplied Larkhall reference image.
 export const CircuitIcon = ({ className = 'h-11 w-11' }: P) => (
   <svg viewBox="38 15 330 260" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round">
