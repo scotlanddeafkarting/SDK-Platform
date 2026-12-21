@@ -179,6 +179,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           {sel &&
             (() => {
               const sid = String(sel._id);
+              // Other country events are run by the host club: no heats or check-in here.
+              // Pay-yourself events: money goes to the circuit / host, so SDK does not track Paid.
+              const sdkRuns = sel.type !== 'external';
+              const sdkPaid = sel.payMethod !== 'circuit';
               const regIds = new Set([...sel.registrations.map((r) => r.driverId), ...sel.waitingList]);
               const pct = Math.min(100, Math.round((sel.registrations.length / sel.capacity) * 100));
               return (
@@ -265,7 +269,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                           ['Registered', sel.registrations.length],
                           ['Places', sel.capacity >= NO_LIMIT ? 'No limit' : sel.capacity],
                           ['Waiting list', sel.waitingList.length],
-                          ['Paid', sel.registrations.filter((r) => r.paid).length],
+                          ['Paid', sdkPaid ? sel.registrations.filter((r) => r.paid).length : '—'],
                         ] as const
                       ).map(([l, n]) => (
                         <div key={l} className="rounded-lg bg-mist p-3">
@@ -396,7 +400,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                   {(() => {
                     const ms = new Date(sel.startsAt).getTime() - Date.now();
                     const unpaid = sel.registrations.filter((r) => !r.paid && r.state !== 'pending_so');
-                    if (sel.status !== 'upcoming' || !(sel.feePence ?? 0) || ms <= 0 || ms > 2 * 86400000 || !unpaid.length) return null;
+                    if (!sdkPaid || sel.status !== 'upcoming' || !(sel.feePence ?? 0) || ms <= 0 || ms > 2 * 86400000 || !unpaid.length) return null;
                     return (
                       <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm ring-2 ring-amber-400">
                         <strong>Event in 2 days: {unpaid.length} not paid yet.</strong> {unpaid.map((r) => nameOf(r.driverId, r.name)).join(', ')}. Contact
@@ -484,7 +488,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                   )}
 
                   <section className={card}>
-                    <h2 className={h2}>Registrations &amp; check-in</h2>
+                    <h2 className={h2}>{sdkRuns ? <>Registrations &amp; check-in</> : 'Going (registered with SDK)'}</h2>
                     {sel.registrations.length === 0 ? (
                       <p className="mt-3 text-sm text-slate-500">Nobody registered yet.</p>
                     ) : (
@@ -502,18 +506,24 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                               <th scope="col" className="px-2 py-2">
                                 Category
                               </th>
-                              <th scope="col" className="px-2 py-2">
-                                Heat
-                              </th>
+                              {sdkRuns && (
+                                <th scope="col" className="px-2 py-2">
+                                  Heat
+                                </th>
+                              )}
                               <th scope="col" className="px-2 py-2">
                                 Safeguarding
                               </th>
-                              <th scope="col" className="px-2 py-2">
-                                Fee
-                              </th>
-                              <th scope="col" className="px-2 py-2">
-                                Check-in
-                              </th>
+                              {sdkPaid && (
+                                <th scope="col" className="px-2 py-2">
+                                  Fee
+                                </th>
+                              )}
+                              {sdkRuns && (
+                                <th scope="col" className="px-2 py-2">
+                                  Check-in
+                                </th>
+                              )}
                               <th scope="col" className="px-2 py-2">
                                 <span className="sr-only">Remove</span>
                               </th>
@@ -533,27 +543,29 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                                     {r.movedFrom && <span className="block text-[11px] text-amber-700">moved from {r.movedFrom}</span>}
                                   </td>
                                   <td className="px-2 py-2">{d ? CATEGORY_LABEL[d.category] : r.category ? CATEGORY_LABEL[r.category] : '—'}</td>
-                                  <td className="px-2 py-2">
-                                    <form action={updateRegistration} className="flex gap-1">
-                                      <input type="hidden" name="id" value={sid} />
-                                      <input type="hidden" name="driverId" value={r.driverId} />
-                                      <input type="hidden" name="field" value="heat" />
-                                      <label className="sr-only" htmlFor={`heat-${r.driverId}`}>
-                                        Heat
-                                      </label>
-                                      <input
-                                        id={`heat-${r.driverId}`}
-                                        name="value"
-                                        defaultValue={r.heat ?? ''}
-                                        maxLength={30}
-                                        placeholder="—"
-                                        className="h-8 w-20 rounded border px-2 text-xs"
-                                      />
-                                      <button type="submit" className="h-8 rounded bg-saltire px-2 text-xs font-semibold text-white">
-                                        Set
-                                      </button>
-                                    </form>
-                                  </td>
+                                  {sdkRuns && (
+                                    <td className="px-2 py-2">
+                                      <form action={updateRegistration} className="flex gap-1">
+                                        <input type="hidden" name="id" value={sid} />
+                                        <input type="hidden" name="driverId" value={r.driverId} />
+                                        <input type="hidden" name="field" value="heat" />
+                                        <label className="sr-only" htmlFor={`heat-${r.driverId}`}>
+                                          Heat
+                                        </label>
+                                        <input
+                                          id={`heat-${r.driverId}`}
+                                          name="value"
+                                          defaultValue={r.heat ?? ''}
+                                          maxLength={30}
+                                          placeholder="—"
+                                          className="h-8 w-20 rounded border px-2 text-xs"
+                                        />
+                                        <button type="submit" className="h-8 rounded bg-saltire px-2 text-xs font-semibold text-white">
+                                          Set
+                                        </button>
+                                      </form>
+                                    </td>
+                                  )}
                                   <td className="px-2 py-2 text-xs">
                                     {r.state === 'pending_so' ? (
                                       isSO ? (
@@ -581,13 +593,17 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                                       '—'
                                     )}
                                   </td>
-                                  <td className="px-2 py-2">
-                                    <Toggle id={sid} driverId={r.driverId} f="paid" on={r.paid} labels={['Paid', 'Unpaid']} />
-                                    {!r.paid && r.claimedAt && <span className="mt-1 block text-[11px] font-bold text-amber-700">says paid</span>}
-                                  </td>
-                                  <td className="px-2 py-2">
-                                    <Toggle id={sid} driverId={r.driverId} f="checkedIn" on={r.checkedIn} labels={['Checked in', 'Check in']} />
-                                  </td>
+                                  {sdkPaid && (
+                                    <td className="px-2 py-2">
+                                      <Toggle id={sid} driverId={r.driverId} f="paid" on={r.paid} labels={['Paid', 'Unpaid']} />
+                                      {!r.paid && r.claimedAt && <span className="mt-1 block text-[11px] font-bold text-amber-700">says paid</span>}
+                                    </td>
+                                  )}
+                                  {sdkRuns && (
+                                    <td className="px-2 py-2">
+                                      <Toggle id={sid} driverId={r.driverId} f="checkedIn" on={r.checkedIn} labels={['Checked in', 'Check in']} />
+                                    </td>
+                                  )}
                                   <td className="px-2 py-2 text-right">
                                     <form action={updateRegistration}>
                                       <input type="hidden" name="id" value={sid} />
@@ -631,9 +647,13 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                       </button>
                     </form>
                     <p className="mt-3 text-xs text-slate-500">
-                      Races: drivers are entered here by the Fixture &amp; Event Officer / staff. Practice and social: members and staff book themselves in the
-                      Member Portal or Discord. Junior places wait until the Safeguarding Officer has checked with the parent / guardian. “Paid” is marked by
-                      staff when the money reaches SDK&apos;s bank.
+                      Members and staff register themselves in the Member Portal or on Discord; staff can also add a driver here. Junior places wait until the
+                      Safeguarding Officer has checked with the parent / guardian.
+                      {sdkPaid
+                        ? ' “Paid” is marked by staff when the money reaches SDK’s bank.'
+                        : sdkRuns
+                          ? ' People pay the circuit themselves, so SDK does not track payment.'
+                          : ' The host club runs this event: people enter and pay the host themselves.'}
                     </p>
                   </section>
                 </>
