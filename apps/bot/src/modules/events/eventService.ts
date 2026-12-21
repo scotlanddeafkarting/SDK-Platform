@@ -117,6 +117,7 @@ const jobs = () =>
     status: string;
     eventId: string;
     siteUrl?: string;
+    discord?: DiscordInfo;
     runAt: Date;
   }>('bot_jobs');
 
@@ -124,11 +125,18 @@ export async function loadEvent(ctx: BotContext, id: string): Promise<KartEvent 
   if (!mongoose.isValidObjectId(id)) return null;
   return eventsCol(ctx).findOne({ _id: new mongoose.Types.ObjectId(id) });
 }
-const setDiscord = (ctx: BotContext, id: mongoose.Types.ObjectId, patch: Partial<DiscordInfo>) =>
-  eventsCol(ctx).updateOne(
+const setDiscord = async (
+  ctx: BotContext,
+  id: mongoose.Types.ObjectId,
+  patch: Partial<DiscordInfo>,
+) => {
+  // The website stores `discord: null` on new events; MongoDB cannot set 'discord.x' inside null.
+  await eventsCol(ctx).updateOne({ _id: id, discord: null }, { $set: { discord: {} } });
+  return eventsCol(ctx).updateOne(
     { _id: id },
     { $set: Object.fromEntries(Object.entries(patch).map(([k, v]) => [`discord.${k}`, v])) },
   );
+};
 
 const site = (ev: KartEvent, ctx: BotContext) =>
   (ev.discord?.siteUrl ?? ctx.env.WEBSITE_URL ?? '').replace(/\/$/, '');
@@ -509,7 +517,10 @@ export async function leave(ctx: BotContext, member: GuildMember, id: string): P
       ok: false,
       text: 'You have already paid. Fees are non-refundable: please contact the Fixture & Event Officer.',
     };
-  await eventsCol(ctx).updateOne({ _id: ev._id }, { $pull: { registrations: { driverId: mine.driverId } } });
+  await eventsCol(ctx).updateOne(
+    { _id: ev._id },
+    { $pull: { registrations: { driverId: mine.driverId } } },
+  );
   // Practice: the first person on the waiting list moves up.
   if (ev.type === 'practice') {
     const fresh = await loadEvent(ctx, id);
@@ -607,18 +618,40 @@ async function tick(ctx: BotContext): Promise<void> {
 }
 
 /* ── Jobs from the website ── */
+/** Event deleted on the website: remove the sign-up post, the announcement and the Discord Event. */
+async function removeDiscord(ctx: BotContext, d: DiscordInfo): Promise<void> {
+  const msg = await fetchMessage(ctx, d.channelId, d.messageId);
+  await msg?.delete().catch(() => undefined);
+  if (d.announceMessageId) {
+    const ann = await channel(ctx, 'announcement');
+    const a =
+      ann && 'messages' in ann
+        ? await ann.messages.fetch(d.announceMessageId).catch(() => null)
+        : null;
+    await a?.delete().catch(() => undefined);
+  }
+  const guild = ctx.client.guilds.cache.get(ctx.guild.guildId);
+  if (d.scheduledEventId && guild)
+    await guild.scheduledEvents.delete(d.scheduledEventId).catch(() => undefined);
+}
+
 async function poll(ctx: BotContext): Promise<void> {
   const col = jobs();
   if (!col) return;
   for (let i = 0; i < 10; i++) {
     const job = await col.findOneAndUpdate(
-      { status: 'pending', type: 'event.sync', runAt: { $lte: new Date() } },
+      {
+        status: 'pending',
+        type: { $in: ['event.sync', 'event.delete'] },
+        runAt: { $lte: new Date() },
+      },
       { $set: { status: 'running', startedAt: new Date() } },
       { sort: { runAt: 1 }, returnDocument: 'after' },
     );
     if (job === null) return;
     try {
-      await syncEvent(ctx, job.eventId, job.siteUrl);
+      if (job.type === 'event.delete') await removeDiscord(ctx, job.discord ?? {});
+      else await syncEvent(ctx, job.eventId, job.siteUrl);
       await col.updateOne({ _id: job._id }, { $set: { status: 'done', doneAt: new Date() } });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -653,7 +686,10 @@ export function startEventJobs(ctx: BotContext): void {
       });
   };
   void jobs()
-    ?.updateMany({ status: 'running', type: 'event.sync' }, { $set: { status: 'pending' } })
+    ?.updateMany(
+      { status: 'running', type: { $in: ['event.sync', 'event.delete'] } },
+      { $set: { status: 'pending' } },
+    )
     .catch(() => undefined);
   setInterval(run, POLL_MS).unref();
 }

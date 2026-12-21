@@ -9,7 +9,7 @@ import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
 import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
-import { queueEventSync } from '@/lib/event-sync';
+import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
 import { pushTo } from '@/lib/push';
@@ -197,4 +197,33 @@ export async function decideJuniorAction(formData: FormData): Promise<void> {
   }
   done(d.id);
   go(d.id, `ok=${d.decision === 'approve' ? 'Junior place confirmed' : 'Junior place declined'}`);
+}
+
+/**
+ * Delete an event completely (for test events or mistakes).
+ * Refused while anyone has paid: use "Cancel event" instead so places and payments move.
+ * Guardian removes the Discord Event, the sign-up post and the announcement.
+ */
+export async function deleteEventAction(formData: FormData): Promise<void> {
+  const actor = await requirePermission('events.publish');
+  const d = z.object({ id: oid, confirm: z.literal('DELETE') }).safeParse(Object.fromEntries(formData));
+  if (!d.success) redirect(`/staff/events?id=${String(formData.get('id') ?? '')}&err=${encodeURIComponent('Type DELETE to confirm.')}`);
+  const { id } = d.data;
+  await connectDb();
+  const ev = await KartEvent.findById(id);
+  if (!ev) redirect('/staff/events');
+  if (ev.registrations.some((r) => r.paid || r.claimedAt))
+    go(id, `err=${encodeURIComponent('Someone has paid or said they paid. Use "Cancel event" so their place moves.')}`);
+  await queueEventDelete(id, (ev.discord as Record<string, unknown> | null) ?? null);
+  await KartEvent.deleteOne({ _id: ev._id });
+  await audit({
+    actorAccountId: actor.accountId,
+    actorDiscordId: actor.discordId,
+    action: 'event.deleted',
+    targetId: id,
+    before: { name: ev.name, startsAt: ev.startsAt, registrations: ev.registrations.length },
+  });
+  revalidatePath('/staff/events');
+  revalidatePath('/portal/events');
+  redirect(`/staff/events?ok=${encodeURIComponent(`Deleted ${ev.name}`)}`);
 }

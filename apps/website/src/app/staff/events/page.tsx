@@ -8,7 +8,7 @@ import { connectDb } from '@/lib/db';
 import { formatGBP } from '@/lib/finance/money';
 import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, type EventStatus } from '@/lib/karting';
 import { Account } from '@/lib/models';
-import { cancelEventAction, decideJuniorAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
+import { cancelEventAction, decideJuniorAction, deleteEventAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -245,6 +245,31 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                           </label>
                           <button type="submit" className="h-10 rounded-md bg-red-700 px-4 text-sm font-semibold text-white">
                             Cancel event and move places
+                          </button>
+                        </form>
+                      </details>
+                    )}
+                    {user.permissions.includes('events.publish') && (
+                      <details className="mt-3">
+                        <summary className="cursor-pointer text-sm font-semibold text-red-700">Delete event…</summary>
+                        <form action={deleteEventAction} className="mt-3 space-y-3 rounded-lg p-4 ring-2 ring-red-300">
+                          <input type="hidden" name="id" value={sid} />
+                          <p className="text-sm">
+                            Removes the event from the website and its posts from Discord. <strong>This cannot be undone.</strong> Only for test events or
+                            mistakes. If anyone has paid, use “Cancel event” instead.
+                          </p>
+                          <label className="block text-sm font-semibold">
+                            Type DELETE to confirm
+                            <input
+                              name="confirm"
+                              required
+                              pattern="DELETE"
+                              autoComplete="off"
+                              className="mt-1 block w-40 rounded-md border px-3 py-2 text-sm"
+                            />
+                          </label>
+                          <button type="submit" className="h-10 rounded-md bg-red-700 px-4 text-sm font-semibold text-white">
+                            Delete event
                           </button>
                         </form>
                       </details>
