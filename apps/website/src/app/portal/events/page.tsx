@@ -4,10 +4,12 @@ import { PageTitle } from '@/components/dashboard';
 import { requireUser } from '@/lib/auth/session';
 import { canBookEvents, EVENT_TERMS, memberEvents } from '@/lib/event-booking';
 import { formatGBP } from '@/lib/finance/money';
-import { EVENT_TYPE_LABEL, EVENT_TYPES } from '@/lib/karting';
+import { EVENT_TYPE_LABEL } from '@/lib/karting';
 import { paymentSettings } from '@/lib/membership/payment';
 import { Account } from '@/lib/models';
-import { bookAction, cancelPlaceAction, createMemberEventAction, paidAction, waitAction } from './actions';
+import { EventFields } from '@/components/EventFields';
+import { toUkLocal } from '@/lib/event-create';
+import { bookAction, cancelPlaceAction, createMemberEventAction, editMyEventAction, paidAction, waitAction } from './actions';
 import { canCreateAsMember, canCreateAsStaff } from '@/lib/event-create';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +23,8 @@ const OK: Record<string, string> = {
   waiting: 'You are on the waiting list. We will tell you if a place comes free.',
   paid: 'Thank you. Staff will check your payment.',
   cancelled: 'Your place has been cancelled.',
-  created: 'Thank you. Your event was sent to SDK staff. It appears here and on Discord once they approve it.',
+  created: 'Your practice session is published here and on Discord.',
+  edited: 'Saved. Discord is updated too.',
 };
 
 export default async function MemberEventsPage({ searchParams }: { searchParams: Promise<{ id?: string; ok?: string; error?: string }> }) {
@@ -42,7 +45,7 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
     <>
       <PageTitle
         title="Events & Bookings"
-        intro="Book SDK races, practice sessions and social events. Active adult members can also create an event. Everything is in writing."
+        intro="Book SDK races, practice sessions and social events. Active adult members can also create a practice session. Everything is in writing."
       />
       {sp.ok && OK[sp.ok] && (
         <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-300">
@@ -152,6 +155,31 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
                 {sel.details && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">{sel.details}</p>}
                 <p className="mt-3 text-xs text-slate-500">SDK software does not replace the circuit&apos;s safety briefing, marshals or race control.</p>
               </section>
+
+              {sel.createdByMe && sel.status !== 'cancelled' && (
+                <details className={card}>
+                  <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Edit my practice session</summary>
+                  <form action={editMyEventAction} className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <input type="hidden" name="id" value={sel.id} />
+                    <EventFields
+                      staff={false}
+                      v={{
+                        name: sel.name,
+                        circuit: sel.circuit,
+                        startsAt: toUkLocal(new Date(sel.startsAt)),
+                        capacity: sel.capacity,
+                        fee: sel.feePence ? (sel.feePence / 100).toFixed(2) : '',
+                        payInfo: sel.payInfo,
+                        accessNotes: sel.accessNotes,
+                        details: sel.details,
+                      }}
+                    />
+                    <button type="submit" className={`${btn} sm:w-fit`}>
+                      Save changes
+                    </button>
+                  </form>
+                </details>
+              )}
 
               {/* What this person can do next */}
 
@@ -277,63 +305,15 @@ export default async function MemberEventsPage({ searchParams }: { searchParams:
 
       {mayCreate && (
         <details className={`${card} mt-6`}>
-          <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Create an event</summary>
+          <summary className="cursor-pointer font-display text-sm font-bold uppercase tracking-wide text-ink">Create a practice session</summary>
           <form action={createMemberEventAction} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-semibold">
-              Name
-              <input
-                name="name"
-                required
-                maxLength={120}
-                placeholder="e.g. Indoor Karting Meet-up"
-                className="mt-1 block h-10 w-full rounded-md border px-2 text-sm"
-              />
-            </label>
-            <label className="text-sm font-semibold">
-              Type
-              <select name="type" defaultValue="practice" className="mt-1 block h-10 w-full rounded-md border px-2 text-sm">
-                {EVENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {EVENT_TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-semibold">
-              Circuit
-              <input name="circuit" required maxLength={120} className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
-            </label>
-            <label className="text-sm font-semibold">
-              Date and time
-              <input type="datetime-local" name="startsAt" required className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
-            </label>
-            <label className="text-sm font-semibold">
-              Places
-              <input type="number" name="capacity" required min={1} max={500} className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
-            </label>
-            <label className="text-sm font-semibold">
-              Fee £ (paid to the circuit, optional)
-              <input name="fee" inputMode="decimal" placeholder="e.g. 30.00" className="mt-1 block h-10 w-full rounded-md border px-2 text-sm" />
-            </label>
-            <input type="hidden" name="payMethod" value="circuit" />
-            <label className="text-sm font-semibold sm:col-span-2">
-              How people pay the circuit
-              <input
-                name="payInfo"
-                maxLength={500}
-                placeholder="Booking link, or e.g. Pay at reception on the day"
-                className="mt-1 block h-10 w-full rounded-md border px-2 text-sm"
-              />
-            </label>
-            <label className="text-sm font-semibold sm:col-span-2">
-              Details (optional)
-              <textarea name="details" rows={3} maxLength={4000} className="mt-1 block w-full rounded-md border p-2 text-sm" />
-            </label>
+            <EventFields staff={false} />
             <p className="text-xs text-slate-500 sm:col-span-2">
-              SDK staff check your event before it appears here and on Discord. Everyone pays the circuit directly: SDK takes no money for member events.
+              Your practice session is published straight away here and in #event-calendar on Discord. Everyone pays the circuit directly: SDK takes no money
+              for member events.
             </p>
             <button type="submit" className={`${btn} sm:w-fit`}>
-              Send to SDK staff
+              Publish practice session
             </button>
           </form>
         </details>

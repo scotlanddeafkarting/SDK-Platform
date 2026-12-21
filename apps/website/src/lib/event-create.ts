@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { audit } from './audit';
 import { can, type CurrentUser } from './auth/session';
 import { connectDb } from './db';
+import { queueEventSync } from './event-sync';
 import { payCodeFor } from './event-booking';
 import { parsePence } from './finance/money';
 import { EVENT_TYPES, KartEvent, PAY_METHODS } from './karting';
@@ -12,9 +13,38 @@ import { accountsWithPermission, pushTo } from './push';
 /**
  * Creating events: one set of rules for the staff page, the Member Portal and Discord (/event create).
  *  - Staff (anyone above SDK Member) → Draft; they publish it when ready. They may choose SDK bank transfer.
- *  - Active adult members (18+) → "Awaiting approval"; the Fixture & Event Officer checks and publishes.
+ *  - Active adult members (18+) → practice sessions only, published straight away.
  *    Members can only choose "Pay the circuit yourself": SDK takes no money for their events.
  */
+/** "2026-12-25T19:30" typed in the form is UK time; the server runs in UTC, so convert it. */
+export function fromUkLocal(v: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
+  if (!m) return new Date(NaN);
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const londonHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(guess));
+  const offset = (londonHour - new Date(guess).getUTCHours() + 24) % 24; // 0 in winter, 1 in summer
+  return new Date(guess - offset * 3600000);
+}
+
+/** Date → "2026-12-25T19:30" in UK time, for a datetime-local box. */
+export function toUkLocal(d: Date): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/London',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
 export const eventInput = z.object({
   name: z.string().trim().min(2).max(120),
   type: z.enum(EVENT_TYPES),
@@ -22,7 +52,7 @@ export const eventInput = z.object({
   startsAt: z
     .string()
     .min(10)
-    .transform((v) => new Date(v))
+    .transform(fromUkLocal)
     .refine((v) => !Number.isNaN(v.getTime()), 'Invalid date'),
   capacity: z.coerce.number().int().min(1).max(500),
   fee: z.string().trim().optional(),
@@ -65,15 +95,16 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
   if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
   // SDK bank transfer only for staff events (the Treasurer then pays the circuit).
   const payMethod = staff ? d.payMethod : 'circuit';
+  const type = staff ? d.type : 'practice';
   if (payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo) throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
   await connectDb();
-  const { fee: _f, ...rest } = d;
+  const { fee: _f, ...rest } = { ...d, type };
   const ev = await KartEvent.create({
     ...rest,
     payMethod,
     feePence,
     payCode: payCodeFor(rest),
-    status: staff ? 'draft' : 'awaiting_approval',
+    status: staff ? 'draft' : 'upcoming',
     createdBy: { accountId: u.accountId, name: u.displayName || u.username, staff },
   });
   const id = String(ev._id);
@@ -84,12 +115,72 @@ export async function createEventRecord(u: CurrentUser, raw: Record<string, unkn
     targetId: id,
     after: { name: d.name, startsAt: d.startsAt, payMethod, byMember: !staff },
   });
-  if (!staff)
-    await pushTo(await accountsWithPermission(['events.publish']), 'staff', {
+  if (!staff) {
+    // Published straight away: Guardian posts the sign-up in #event-calendar. Staff are told.
+    await queueEventSync(id);
+    await pushTo(await accountsWithPermission(['events.update']), 'staff', {
       title: 'SDK staff',
-      body: `New member event to check: ${d.name}`,
+      body: `New practice session by a member: ${d.name}`,
       url: `/staff/events?id=${id}`,
-      tag: 'sdk-event-approval',
+      tag: 'sdk-member-event',
     }).catch(() => undefined);
+  }
   return id;
+}
+
+/**
+ * Edit an event. Staff (events.update): every field. The member who created a practice session:
+ * their own event only, always practice + pay the circuit.
+ * Places cannot go below the number already booked. Cancelled / finished events are not edited.
+ */
+export async function updateEventRecord(u: CurrentUser, id: string, raw: Record<string, unknown>): Promise<void> {
+  await connectDb();
+  const ev = await KartEvent.findById(id);
+  if (!ev) throw new Error('Event not found');
+  const staff = can(u, 'events.update');
+  const owner = ev.createdBy?.accountId === u.accountId && !ev.createdBy.staff;
+  if (!staff && !owner) throw new Error('You cannot edit this event.');
+  if (['cancelled', 'finished'].includes(ev.status)) throw new Error('Cancelled or finished events cannot be edited.');
+  const d = eventInput.parse(raw);
+  if (d.capacity < ev.registrations.length) throw new Error(`${ev.registrations.length} people are booked: places cannot be fewer than that.`);
+  const feePence = d.fee ? parsePence(d.fee) : null;
+  if (d.fee && feePence === null) throw new Error('Enter the fee as a number, e.g. 25 or 25.00');
+  const payMethod = staff && ev.createdBy?.staff !== false ? d.payMethod : 'circuit';
+  const type = staff ? d.type : 'practice';
+  if (payMethod === 'circuit' && (feePence ?? 0) > 0 && !d.payInfo) throw new Error('Add how people pay the circuit (booking link or "pay on the day").');
+  if (ev.registrations.some((r) => r.paid || r.claimedAt) && (payMethod !== (ev.payMethod ?? 'sdk_bank') || feePence !== (ev.feePence ?? null)))
+    throw new Error('Someone has already paid: the fee and payment method cannot be changed now.');
+  const before = {
+    name: ev.name,
+    type: ev.type,
+    circuit: ev.circuit,
+    startsAt: ev.startsAt,
+    capacity: ev.capacity,
+    feePence: ev.feePence,
+    payMethod: ev.payMethod,
+  };
+  Object.assign(ev, {
+    name: d.name,
+    type,
+    circuit: d.circuit,
+    startsAt: d.startsAt,
+    capacity: d.capacity,
+    feePence,
+    payMethod,
+    payInfo: d.payInfo,
+    details: d.details,
+    accessNotes: d.accessNotes,
+  });
+  // Keep bank references stable once people are booked.
+  if (!ev.registrations.length) ev.payCode = payCodeFor({ type, startsAt: d.startsAt });
+  await ev.save();
+  await audit({
+    actorAccountId: u.accountId,
+    actorDiscordId: u.discordId,
+    action: 'event.edited',
+    targetId: id,
+    before,
+    after: { name: d.name, type, circuit: d.circuit, startsAt: d.startsAt, capacity: d.capacity, feePence, payMethod },
+  });
+  await queueEventSync(id);
 }

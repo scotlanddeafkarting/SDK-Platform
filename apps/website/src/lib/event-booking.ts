@@ -91,6 +91,7 @@ export async function memberEvents(u: CurrentUser) {
       payMethod: e.payMethod ?? 'sdk_bank',
       payInfo: e.payInfo ?? '',
       createdBy: e.createdBy?.name ?? null,
+      createdByMe: !!e.createdBy && !e.createdBy.staff && e.createdBy.accountId === u.accountId,
       reference: eventReference(name, e),
       mine: mine ? { state: mine.state ?? 'booked', paid: mine.paid, claimedAt: mine.claimedAt ?? null, movedFrom: mine.movedFrom ?? null } : null,
       waiting: e.waitingList.includes(k),

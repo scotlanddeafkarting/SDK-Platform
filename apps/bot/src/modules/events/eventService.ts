@@ -699,9 +699,10 @@ const payCodeFor = (type: string, d: Date) =>
 /**
  * Someone made an event with Discord's "Create Event". Guardian copies it to the website so
  * the website stays the one list of SDK events:
- *  - staff (Volunteer and above) → Draft; members → "Awaiting approval".
- *  - Discord's form has no type, places, fee or payment, so staff complete those on the website
- *    before publishing. Members' events are always "pay the circuit yourself".
+ *  - staff (Volunteer and above) → Draft: they add type, places, fee and payment on the website,
+ *    then press Publish (Discord's form has none of these).
+ *  - active adult members → a practice session, published straight away. Payment is always
+ *    "pay the circuit yourself"; the Discord Event's description is shown as how to pay.
  *  - Once published, Guardian uses this same Discord Event (no second one) and posts the sign-up.
  * Events Guardian makes itself (from the website) are ignored here.
  */
@@ -733,7 +734,7 @@ export async function importScheduled(ctx: BotContext, se: GuildScheduledEvent):
     type: 'practice',
     circuit: (se.entityMetadata?.location ?? se.channel?.name ?? 'To be confirmed').slice(0, 120),
     startsAt: start,
-    status: who.staff ? 'draft' : 'awaiting_approval',
+    status: who.staff ? 'draft' : 'upcoming',
     capacity: 20,
     feePence: null,
     details: se.description?.slice(0, 4000) || null,
@@ -746,7 +747,7 @@ export async function importScheduled(ctx: BotContext, se: GuildScheduledEvent):
     unpaidAlertAt: null,
     discord: { scheduledEventId: se.id, fromDiscord: true },
     payMethod: 'circuit',
-    payInfo: null,
+    payInfo: who.staff ? null : se.description?.slice(0, 500) || 'See the event details.',
     createdBy: who.account
       ? {
           accountId: who.account.sdkAccountId,
@@ -759,8 +760,18 @@ export async function importScheduled(ctx: BotContext, se: GuildScheduledEvent):
   } as unknown as KartEvent;
   await eventsCol(ctx).insertOne(doc);
   const url = (ctx.env.WEBSITE_URL ?? '').replace(/\/$/, '');
+  const link = url ? `\n${url}/staff/events?id=${String(id)}` : '';
+  if (!who.staff) {
+    // Member practice session: published straight away (sign-up post + announcement).
+    await syncEvent(ctx, String(id));
+    await officers?.send({
+      content: `New practice session by member ${creator?.displayName ?? 'unknown'}: **${doc.name}** (${ts(start, 'f')}). Published. Places set to 20: change on the website if needed.${link}`,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
   await officers?.send({
-    content: `New event from Discord: **${doc.name}** (${ts(start, 'f')}) by ${creator?.displayName ?? 'unknown'}${who.staff ? ' (staff)' : ' (member)'}.\nAdd the type, places, fee and how to pay, then set it to Upcoming to publish the sign-up.${url ? `\n${url}/staff/events?id=${String(id)}` : ''}`,
+    content: `New event from Discord by staff ${creator?.displayName ?? 'unknown'}: **${doc.name}** (${ts(start, 'f')}). It is a Draft: add the type, places, fee and how to pay, then press Publish.${link}`,
     allowedMentions: { parse: [] },
   });
 }
@@ -786,7 +797,10 @@ export async function updateScheduled(ctx: BotContext, se: GuildScheduledEvent):
 }
 
 /** Discord Event deleted before it was published: remove the website copy too. */
-export async function deleteScheduled(ctx: BotContext, se: { id: string; guildId: string }): Promise<void> {
+export async function deleteScheduled(
+  ctx: BotContext,
+  se: { id: string; guildId: string },
+): Promise<void> {
   if (se.guildId !== ctx.guild.guildId) return;
   await eventsCol(ctx).deleteOne({
     'discord.scheduledEventId': se.id,

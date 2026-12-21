@@ -8,7 +8,18 @@ import { connectDb } from '@/lib/db';
 import { formatGBP } from '@/lib/finance/money';
 import { CATEGORY_LABEL, Driver, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, KartEvent, PAY_METHOD_LABEL, type EventStatus } from '@/lib/karting';
 import { Account } from '@/lib/models';
-import { cancelEventAction, decideJuniorAction, deleteEventAction, createEvent, registerDriver, setEventStatus, updateRegistration } from './actions';
+import { EventFields } from '@/components/EventFields';
+import { toUkLocal } from '@/lib/event-create';
+import {
+  cancelEventAction,
+  decideJuniorAction,
+  deleteEventAction,
+  editEventAction,
+  createEvent,
+  registerDriver,
+  setEventStatus,
+  updateRegistration,
+} from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +36,6 @@ const TONE: Record<EventStatus, string> = {
 };
 const TABS = [
   ['', 'All'],
-  ['awaiting_approval', 'To approve'],
   ['upcoming', 'Upcoming'],
   ['draft', 'Draft'],
   ['postponed', 'Postponed'],
@@ -167,22 +177,38 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                           </p>
                         )}
                       </div>
-                      <form action={setEventStatus} className="flex items-end gap-2">
-                        <input type="hidden" name="id" value={sid} />
-                        <label className="text-sm font-semibold">
-                          Status
-                          <select name="status" defaultValue={sel.status} className="mt-1 block h-10 rounded-md border px-2 text-sm">
-                            {Object.entries(EVENT_STATUS_LABEL).map(([k, v]) => (
-                              <option key={k} value={k} disabled={k === 'upcoming' && !canPublish && sel.status !== 'upcoming'}>
-                                {k === 'upcoming' ? 'Upcoming (published)' : v}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button type="submit" className="h-10 rounded-md bg-saltire px-3 text-sm font-semibold text-white hover:bg-saltire-dark">
-                          Save
-                        </button>
-                      </form>
+                      {/* One clear button for the next step, instead of a status list */}
+                      <div className="flex flex-wrap items-start gap-2">
+                        {(
+                          [
+                            ['awaiting_approval', 'upcoming', 'Approve and publish', true, canPublish],
+                            ['draft', 'upcoming', 'Publish', true, canPublish],
+                            ['postponed', 'upcoming', 'Back on: publish again', true, canPublish],
+                            ['upcoming', 'draft', 'Unpublish', false, true],
+                            ['upcoming', 'finished', 'Mark finished', false, new Date(sel.startsAt).getTime() < Date.now()],
+                          ] as const
+                        )
+                          .filter(([from, , , , ok]) => from === sel.status && ok)
+                          .map(([, to, label, primary]) => (
+                            <form key={label} action={setEventStatus}>
+                              <input type="hidden" name="id" value={sid} />
+                              <input type="hidden" name="status" value={to} />
+                              <button
+                                type="submit"
+                                className={
+                                  primary
+                                    ? 'h-10 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark'
+                                    : 'h-10 rounded-md px-4 text-sm font-semibold text-ink ring-1 ring-slate-300 hover:bg-slate-50'
+                                }
+                              >
+                                {label}
+                              </button>
+                            </form>
+                          ))}
+                        {['awaiting_approval', 'draft'].includes(sel.status) && !canPublish && (
+                          <p className="text-xs text-slate-500">Publishing needs the events.publish permission.</p>
+                        )}
+                      </div>
                     </div>
                     {sel.details && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">{sel.details}</p>}
                     <p className="mt-2 text-sm text-slate-600">
@@ -192,7 +218,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </p>
                     {sel.status === 'awaiting_approval' && (
                       <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
-                        <strong>Created by a member.</strong> Check the details, then set the status to <strong>Upcoming</strong> to publish it on the website
+                        <strong>Created by a member.</strong> Check the details, then press <strong>Approve and publish</strong> to publish it on the website
                         and Discord. Members pay the circuit directly for their events; SDK takes no money.
                       </p>
                     )}
@@ -228,6 +254,35 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                           ? ` Places moved to ${events.find((x) => String(x._id) === sel.cancelled!.movedTo)?.name ?? 'another event'}.`
                           : ' New date to be confirmed.'}
                       </p>
+                    )}
+                    {!['cancelled', 'finished'].includes(sel.status) && user.permissions.includes('events.update') && (
+                      <details className="mt-4" open={sel.status === 'draft' && !sel.feePence && !sel.payInfo ? true : undefined}>
+                        <summary className="cursor-pointer text-sm font-semibold text-saltire">Edit event…</summary>
+                        <form action={editEventAction} className="mt-3 grid gap-3 rounded-lg p-4 ring-1 ring-slate-200 sm:grid-cols-2">
+                          <input type="hidden" name="id" value={sid} />
+                          <EventFields
+                            staff
+                            v={{
+                              name: sel.name,
+                              type: sel.type,
+                              circuit: sel.circuit,
+                              startsAt: toUkLocal(new Date(sel.startsAt)),
+                              capacity: sel.capacity,
+                              fee: sel.feePence ? (sel.feePence / 100).toFixed(2) : '',
+                              payMethod: sel.payMethod ?? 'sdk_bank',
+                              payInfo: sel.payInfo ?? '',
+                              accessNotes: sel.accessNotes ?? '',
+                              details: sel.details ?? '',
+                            }}
+                          />
+                          <p className="text-xs text-slate-500 sm:col-span-2">
+                            Discord updates by itself. Places cannot go below the number booked. Once someone has paid, the fee and payment method are locked.
+                          </p>
+                          <button type="submit" className="h-10 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark sm:w-fit">
+                            Save changes
+                          </button>
+                        </form>
+                      </details>
                     )}
                     {['upcoming', 'postponed', 'draft'].includes(sel.status) && (
                       <details className="mt-4">
@@ -461,62 +516,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
             <section className={card}>
               <h2 className={h2}>New event</h2>
               <form action={createEvent} className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="text-sm font-semibold">
-                  Name
-                  <input name="name" required maxLength={120} placeholder="e.g. SDK Round 1" className={field} />
-                </label>
-                <label className="text-sm font-semibold">
-                  Type
-                  <select name="type" defaultValue="race" className={field}>
-                    {Object.entries(EVENT_TYPE_LABEL).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-sm font-semibold">
-                  Circuit
-                  <input name="circuit" required maxLength={120} placeholder="e.g. Larkhall Circuit" className={field} />
-                </label>
-                <label className="text-sm font-semibold">
-                  Date and time
-                  <input type="datetime-local" name="startsAt" required className={field} />
-                </label>
-                <label className="text-sm font-semibold">
-                  Places
-                  <input type="number" name="capacity" required min={1} max={500} className={field} />
-                </label>
-                <label className="text-sm font-semibold">
-                  Entry fee £ (optional)
-                  <input name="fee" inputMode="decimal" placeholder="e.g. 25.00" className={field} />
-                </label>
-                <label className="text-sm font-semibold">
-                  How do people pay?
-                  <select name="payMethod" defaultValue="sdk_bank" className={field}>
-                    <option value="sdk_bank">SDK bank transfer (Treasurer pays the circuit)</option>
-                    <option value="circuit">Pay the circuit yourself (online or on the day)</option>
-                  </select>
-                </label>
-                <label className="text-sm font-semibold">
-                  Circuit booking link or payment instructions (if paying the circuit)
-                  <input name="payInfo" maxLength={500} placeholder="https://… or Pay at reception on the day" className={field} />
-                </label>
-                <label className="text-sm font-semibold sm:col-span-2">
-                  Communication at this event (optional)
-                  <input
-                    name="accessNotes"
-                    maxLength={500}
-                    placeholder="e.g. Written briefing on screen, BSL interpreter booked, visual flags"
-                    className={field}
-                  />
-                </label>
-                <label className="text-sm font-semibold sm:col-span-2">
-                  Details (optional)
-                  <textarea name="details" rows={3} maxLength={4000} className="mt-1 block w-full rounded-md border p-2 text-sm" />
-                </label>
+                <EventFields staff />
                 <p className="text-xs text-slate-500 sm:col-span-2">
-                  New events start as <strong>Draft</strong>. Set the status to Upcoming to publish (needs events.publish).
+                  New events start as <strong>Draft</strong>. Press <strong>Publish</strong> when ready (needs events.publish).
                 </p>
                 <button type="submit" className="h-11 rounded-md bg-saltire px-4 text-sm font-semibold text-white hover:bg-saltire-dark sm:w-fit">
                   Create event

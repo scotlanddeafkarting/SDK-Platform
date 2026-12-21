@@ -9,7 +9,7 @@ import { requirePermission, requireUser } from '@/lib/auth/session';
 import { connectDb } from '@/lib/db';
 import { parsePence } from '@/lib/finance/money';
 import { cancelEvent, decideJuniorBooking, payCodeFor } from '@/lib/event-booking';
-import { createEventRecord } from '@/lib/event-create';
+import { createEventRecord, updateEventRecord } from '@/lib/event-create';
 import { queueEventDelete, queueEventSync } from '@/lib/event-sync';
 import { EVENT_STATUSES, EVENT_TYPES, Driver, KartEvent } from '@/lib/karting';
 import { Account } from '@/lib/models';
@@ -196,4 +196,16 @@ export async function deleteEventAction(formData: FormData): Promise<void> {
   revalidatePath('/staff/events');
   revalidatePath('/portal/events');
   redirect(`/staff/events?ok=${encodeURIComponent(`Deleted ${ev.name}`)}`);
+}
+
+export async function editEventAction(formData: FormData): Promise<void> {
+  const actor = await requirePermission('events.update');
+  const id = String(formData.get('id') ?? '');
+  try {
+    await updateEventRecord(actor, id, Object.fromEntries(formData));
+  } catch (e) {
+    failTo(id, e);
+  }
+  done(id);
+  go(id, 'ok=Event saved');
 }

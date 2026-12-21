@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
 import { bookEvent, cancelMyPlace, claimEventPaid, joinWaitingList } from '@/lib/event-booking';
-import { createEventRecord } from '@/lib/event-create';
+import { createEventRecord, updateEventRecord } from '@/lib/event-create';
 
 const back = (id: string, q: string): never => redirect(`/portal/events?id=${id}&${q}`);
 const fail = (id: string, e: unknown): never => {
@@ -60,7 +60,7 @@ export async function cancelPlaceAction(fd: FormData) {
   back(id, 'ok=cancelled');
 }
 
-/** Active adult member creates an event: it waits for staff approval before it is published. */
+/** Active adult member creates a practice session: published straight away. */
 export async function createMemberEventAction(fd: FormData) {
   const user = await requireUser();
   try {
@@ -71,4 +71,17 @@ export async function createMemberEventAction(fd: FormData) {
   }
   revalidatePath('/portal/events');
   redirect('/portal/events?ok=created');
+}
+
+/** The member who created a practice session edits it. */
+export async function editMyEventAction(fd: FormData) {
+  const user = await requireUser();
+  const id = str(fd, 'id');
+  try {
+    await updateEventRecord(user, id, Object.fromEntries(fd));
+  } catch (e) {
+    fail(id, e);
+  }
+  revalidatePath('/portal/events');
+  back(id, 'ok=edited');
 }
