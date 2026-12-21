@@ -108,10 +108,11 @@ Sidebar → **Sign Out**.
 
 - OAuth2 authorization-code flow with **state** (CSRF) and **PKCE**. Scopes: `identify guilds.members.read` only (no email).
 - Discord access token is used once and **never stored**.
-- Session cookie: random, `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS, 8 hours. Database stores only a hash.
+- Session cookie: random, `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS, 30 days. Database stores only a hash.
 - Discord ID stored as a **string**, uniquely indexed. SDK Member ID is permanent and independent of Discord.
 - Permissions come from the **SDK database roles**, never Discord role names. Every staff page and action checks permission **on the server**.
 - Audit log entries cannot be updated or deleted through the app.
+- Vercel Web Analytics and Speed Insights: public pages only (`src/lib/analytics-filter.ts`). Staff, portal, sign-in and safeguarding addresses are never sent, and search text is removed. They load only after the visitor chooses "Accept statistics" (`src/components/CookieConsent.tsx`). New cookie? Add it to the register in `src/components/CookiePolicy.tsx`.
 - No real medical, financial or safeguarding data.
 
 ## Folder structure

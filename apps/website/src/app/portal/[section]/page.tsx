@@ -1,6 +1,7 @@
 import { DigitalMembershipCard } from '@/components/DigitalMembershipCard';
 import { ProfilePhotoEditor } from '@/components/ProfilePhotoEditor';
 import Image from 'next/image';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { PersonalPractice } from '@/components/PersonalPractice';
 import { CheckCircle2, Gauge, Medal, Timer, Trophy } from 'lucide-react';
@@ -50,7 +51,11 @@ export default async function PortalSection({ params, searchParams }: { params: 
               </dl>
             </Card>
             <Card title="Personal & contact details" className="lg:col-span-2">
-              <ComingSoon text="Personal details, contact details, emergency contact and communication preferences will be collected through the membership application (next development phase). Nothing is stored yet." />
+              <div className="space-y-3 text-sm text-slate-700">
+                <p>When you fill in a membership application, SDK saves your answers. They can include your personal and contact details, emergency contact, health answers and communication needs.</p>
+                <p>You cannot see or change these details on this page yet. If something is wrong or has changed, or you want to know what SDK holds about you, please <Link href="/contact" className="font-semibold text-saltire underline">contact SDK</Link>.</p>
+                <p>Read our <Link href="/legal/privacy" className="font-semibold text-saltire underline">Privacy Policy</Link>.</p>
+              </div>
             </Card>
           </div>
         </>

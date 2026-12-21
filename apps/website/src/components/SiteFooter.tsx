@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { CookieSettingsButton } from './CookieSettingsButton';
 import { CopyrightYear } from './CopyrightYear';
 import { DiscordIcon, FacebookIcon, InstagramIcon, YouTubeIcon } from './icons';
 
@@ -56,7 +57,7 @@ export function SiteFooter() {
         </nav>
         <nav className="sdk-footer-column" aria-label="Legal information">
           <h2 className="font-display">Legal Info</h2><div className="sdk-footer-heading-line" aria-hidden="true"/>
-          <ul>{LEGAL_LINKS.map(l=><li key={l.href}><Link href={l.href}>{l.label}</Link></li>)}</ul>
+          <ul>{LEGAL_LINKS.map(l=><li key={l.href}><Link href={l.href}>{l.label}</Link></li>)}<li><CookieSettingsButton className="cursor-pointer hover:underline"/></li></ul>
         </nav>
       </div>
     </footer>
